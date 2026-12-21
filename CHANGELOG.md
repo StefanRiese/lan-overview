@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-21
+
+### Added
+- Theme in the settings: Automatic (follows each device's light or dark mode, as before), Light or
+  Dark. Stored with the other settings, so it applies to every device; the browser remembers it,
+  so the page opens in the right colours at once.
+
 ## [1.0.0] - 2026-12-21
 
 ### Added

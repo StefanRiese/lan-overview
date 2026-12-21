@@ -5,4 +5,4 @@ Lists the static sites served next to it, the other web pages of the LAN
 arrange (stored on the server). Python standard library only.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"

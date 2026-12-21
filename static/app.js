@@ -142,6 +142,7 @@ function sorted(items, keyOf, keys) {
 function render() {
   const s = data.settings;
   document.title = s.title;
+  applyTheme(s.theme);
   $("title").textContent = s.title;
   $("subtitle").textContent = s.subtitle;
   for (const sec of SECTIONS) {
@@ -166,6 +167,14 @@ function render() {
   $("footer").textContent = `${data.host} · lan-overview ${data.version}`;
   for (const c of document.querySelectorAll("a.card")) c.draggable = editing;
   updateArrows();
+}
+
+// "auto": no attribute, the CSS follows the device; remembered for the next visit (index.html)
+function applyTheme(theme) {
+  const root = document.documentElement;
+  if (theme === "light" || theme === "dark") root.dataset.theme = theme;
+  else delete root.dataset.theme;
+  try { localStorage.setItem("lan-overview-theme", theme || "auto"); } catch { /* private mode */ }
 }
 
 async function reload() {
@@ -376,6 +385,7 @@ $("gear").addEventListener("click", () => {
   const s = data.settings;
   fs.title.value = s.title;
   fs.subtitle.value = s.subtitle;
+  fs.theme.value = s.theme || "auto";
   for (const sec of SECTIONS) {
     fs[`name-${sec}`].value = s.sections[sec].name;
     fs[`show-${sec}`].checked = !s.sections[sec].hidden;
@@ -387,7 +397,7 @@ $("gear").addEventListener("click", () => {
 setForm.addEventListener("submit", async (e) => {
   if (!e.submitter || e.submitter.value !== "save") return;
   e.preventDefault();
-  const settings = { title: fs.title.value.trim(), subtitle: fs.subtitle.value.trim(), sections: {} };
+  const settings = { title: fs.title.value.trim(), subtitle: fs.subtitle.value.trim(), theme: fs.theme.value, sections: {} };
   for (const sec of SECTIONS)
     settings.sections[sec] = { name: fs[`name-${sec}`].value.trim(), hidden: !fs[`show-${sec}`].checked };
   try {

@@ -117,6 +117,29 @@ try {
   await p.setInputFiles("#config-file", file);
   await waitText("#title", "Restored");
 
+  step = "theme: dark, light and automatic";
+  const bg = () => p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const setTheme = async (t) => {
+    await p.click("#gear");
+    await p.locator(`#settings-form .segmented label:has(input[value=${t}])`).click();
+    assert.ok(await p.locator(`#settings-form input[name=theme][value=${t}]`).isChecked());
+    await p.click('#settings-form button[value=save]');
+    await p.waitForTimeout(300);
+  };
+  await p.emulateMedia({ colorScheme: "light" });
+  await setTheme("dark");
+  assert.equal(await bg(), "rgb(27, 27, 29)", "dark chosen");
+  await p.reload();
+  await waitText("#title", "Restored");
+  assert.equal(await bg(), "rgb(27, 27, 29)", "dark kept after reload");
+  await setTheme("light");
+  await p.emulateMedia({ colorScheme: "dark" });
+  assert.equal(await bg(), "rgb(245, 244, 241)", "light chosen beats a dark device");
+  await setTheme("auto");
+  assert.equal(await bg(), "rgb(27, 27, 29)", "automatic follows the dark device");
+  await p.emulateMedia({ colorScheme: "light" });
+  assert.equal(await bg(), "rgb(245, 244, 241)", "automatic follows the light device");
+
   step = "phones: no descriptions";
   await p.setViewportSize({ width: 390, height: 800 });
   assert.equal(await p.locator("a.card p:visible").count(), 0);

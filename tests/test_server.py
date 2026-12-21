@@ -259,6 +259,9 @@ class TestServer(unittest.TestCase):
         self.assertEqual((d["settings"]["title"], d["settings"]["sections"]["network"]),
                          ("Home", {"name": "LAN", "hidden": True}))
         self.assertEqual(d["settings"]["sections"]["mine"]["name"], "My links")  # missing: default
+        self.assertEqual(d["settings"]["theme"], "auto")
+        self.assertEqual(c("PUT", "/api/settings", {"title": "Home", "theme": "dark"})[1]["theme"], "dark")
+        self.assertEqual(c("PUT", "/api/settings", {"title": "Home", "theme": "pink"})[0], 400)
         self.assertEqual(c("PUT", "/api/sites/alpha", {"title": "", "desc": "Mine", "icon": "letter",
                                                        "hidden": True})[0], 200)
         alpha = next(s for s in self.data()["sites"] if s["name"] == "alpha")

@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Overview</title>
+<script>
+  // the theme of the last visit, before the page data arrives: no flash of the wrong colours
+  try { const t = localStorage.getItem("lan-overview-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch { /* private mode */ }
+</script>
 <link rel="icon" type="image/svg+xml" href="/_overview/icon.svg">
 <link rel="stylesheet" href="/_overview/style.css?v={{VERSION}}">
 <script src="/_overview/app.js?v={{VERSION}}" defer></script>
@@ -53,6 +57,15 @@
       <legend>Page</legend>
       <label>Title <input name="title" maxlength="80" required></label>
       <label>Subtitle <input name="subtitle" maxlength="200"></label>
+      <div class="field">
+        <span class="note">Theme</span>
+        <div class="segmented" role="radiogroup" aria-label="Theme">
+          <label><input type="radio" name="theme" value="auto"><span>Automatic</span></label>
+          <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+          <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+        </div>
+        <span class="note">Automatic follows each device's light or dark mode.</span>
+      </div>
     </fieldset>
     <fieldset id="section-settings">
       <legend>Sections</legend>

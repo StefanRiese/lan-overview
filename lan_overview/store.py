@@ -4,7 +4,7 @@ The document (config.json in the state directory) has the same format as the
 starting config in /etc/lan-overview/config.json, as config.example.json and
 as the settings download, so each can stand in for the other:
 
-    {"settings": {"title", "subtitle", "sections": {"sites"|"network"|"mine": {"name", "hidden"}}},
+    {"settings": {"title", "subtitle", "theme", "sections": {"sites"|"network"|"mine": {"name", "hidden"}}},
      "sites":    {"<folder>": {"title", "desc", "icon", "hidden"}},   overrides of found sites
      "links":    [{"id", "section", "title", "url", "desc", "icon", ...}],
      "order":    {"sites": [names], "network": [ids], "mine": [ids]}}
@@ -26,6 +26,7 @@ from .icons import find_icon, image_type
 FORMAT = 1
 MAX_LINKS = 300
 SECTIONS = ("sites", "network", "mine")
+THEMES = ("auto", "light", "dark")  # auto: each device's own light or dark setting
 LINK_SECTIONS = ("network", "mine")
 ICON_CHOICE = re.compile(r"auto|letter|sym:[a-z-]{1,30}")
 LINK_ID = re.compile(r"[0-9a-f]{12}")
@@ -36,6 +37,7 @@ INTERNAL = ("favicon", "iconv")  # link fields the server keeps for itself
 DEFAULT_SETTINGS = {
     "title": "Overview",
     "subtitle": "Web pages in the home network. Only reachable from inside the LAN.",
+    "theme": "auto",
     "sections": {
         "sites": {"name": "Sites on this server", "hidden": False},
         "network": {"name": "Other pages in the network", "hidden": False},
@@ -130,8 +132,11 @@ def clean_settings(body):
     out = {
         "title": text(body, "title", 80) or DEFAULT_SETTINGS["title"],
         "subtitle": text(body, "subtitle", 200),
+        "theme": body.get("theme", "auto"),
         "sections": {},
     }
+    if out["theme"] not in THEMES:
+        raise Invalid("theme must be auto, light or dark")
     for sec in SECTIONS:
         s = sections.get(sec, {})
         if not isinstance(s, dict):

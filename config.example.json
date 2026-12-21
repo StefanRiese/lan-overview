@@ -3,6 +3,7 @@
  "settings": {
   "title": "Overview",
   "subtitle": "Web pages in the home network. Only reachable from inside the LAN.",
+  "theme": "auto",
   "sections": {
    "sites": {"name": "Sites on this server", "hidden": false},
    "network": {"name": "Other pages in the network", "hidden": false},

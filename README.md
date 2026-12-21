@@ -12,8 +12,8 @@ A start page for the home network. It shows three sections of cards:
 
 Everything is set on the page itself and stored on the server, so every device sees the same page:
 
-- The **gear** opens the settings: page title and subtitle, the names of the sections, and whether
-  each section is shown. You can also download all settings as one file or load such a file.
+- The **gear** opens the settings: page title and subtitle, the theme (automatic, light or dark),
+  the names of the sections, and whether each section is shown. You can also download all settings as one file or load such a file.
 - **Edit cards** (in the settings) lets you add, change, remove and arrange cards. Drag them with
   the mouse, or use ‹ › on phones. Found sites can get another title, description or icon, or be
   hidden.
@@ -67,6 +67,7 @@ setting:
  "settings": {
   "title": "Overview",
   "subtitle": "Web pages in the home network.",
+  "theme": "auto",
   "sections": {
    "sites":   {"name": "Sites on this server", "hidden": false},
    "network": {"name": "Other pages in the network", "hidden": false},

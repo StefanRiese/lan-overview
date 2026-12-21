@@ -3,9 +3,17 @@
   --bg: #f5f4f1; --card: #fff; --text: #1d1d1f; --muted: #6b6b70; --line: #e2e0dc; --accent: #d9661a; --bad: #c0392b;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #1b1b1d; --card: #252528; --text: #ececef; --muted: #a0a0a8; --line: #36363a; --accent: #ef8a44; --bad: #ff6b5b; }
+/* dark: chosen in the settings, or "automatic" and the device is in dark mode */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1b1b1d; --card: #252528; --text: #ececef; --muted: #a0a0a8; --line: #36363a; --accent: #ef8a44; --bad: #ff6b5b;
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1b1d; --card: #252528; --text: #ececef; --muted: #a0a0a8; --line: #36363a; --accent: #ef8a44; --bad: #ff6b5b;
+  }
+}
+:root[data-theme="light"] { color-scheme: light; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.4; }
 main { max-width: 1000px; margin: 0 auto; padding: 40px 20px 60px; }
@@ -89,6 +97,13 @@ input:not([type=checkbox]), select {
 .iconrow { display: flex; gap: 8px; align-items: center; min-width: 0; }
 #iconprev > * { width: 34px; height: 34px; border-radius: 7px; flex: none; }
 .note { margin: 0; font-size: 0.78rem; color: var(--muted); }
+.segmented { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; width: fit-content; }
+.segmented label { display: block; color: var(--text); font-size: 0.85rem; }
+.segmented input { position: absolute; opacity: 0; pointer-events: none; }
+.segmented span { display: block; padding: 6px 14px; cursor: pointer; }
+.segmented label + label span { border-left: 1px solid var(--line); }
+.segmented input:checked + span { background: var(--accent); color: #fff; font-weight: 600; }
+.segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
 .for-link, .for-site { display: none; }
 #item-form.link .for-link, #item-form.site .for-site { display: grid; }
 #item-form.site label.check.for-site { display: flex; }
