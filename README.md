@@ -1,4 +1,4 @@
-# lan-overview
+# <img src="static/icon.svg" width="40" height="40" alt="" align="top"> lan-overview
 
 [![CI](https://github.com/StefanRiese/lan-overview/actions/workflows/ci.yml/badge.svg)](https://github.com/StefanRiese/lan-overview/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/StefanRiese/lan-overview)](https://github.com/StefanRiese/lan-overview/releases)
