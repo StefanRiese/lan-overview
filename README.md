@@ -3,14 +3,24 @@
 [![CI](https://github.com/StefanRiese/lan-overview/actions/workflows/ci.yml/badge.svg)](https://github.com/StefanRiese/lan-overview/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/StefanRiese/lan-overview)](https://github.com/StefanRiese/lan-overview/releases)
 
-A start page for the home network. It shows three sections of cards:
+A start page and status dashboard for a small web server in the home network. It runs behind
+nginx, which stays the web server: nginx serves the static sites in `/var/www/sites/<name>/` and
+passes the overview, its files and its API on to lan-overview. lan-overview adds two pages:
+
+**The overview** (`/`) shows three sections of cards:
 
 - **Sites on this server:** the static sites that the same nginx serves from `/var/www/sites/<name>/`.
   They are found automatically: title, description and icon come from each site's own `index.html`.
 - **Other pages in the network:** links to the web UIs in the LAN (router, NAS, smart home, …).
 - **My links:** links anyone in the LAN adds.
 
-Everything is set on the page itself and stored on the server, so every device sees the same page:
+**The server status** (`/_overview/status.html`, linked in the overview's footer) shows what the
+server runs: system, uptime, load, memory and disks; every site folder with its size and last
+change, and whether it answers; the running systemd services; and the open TCP ports. It updates
+itself every 30 seconds.
+
+Everything on the overview is set on the page itself and stored on the server, so every device
+sees the same page:
 
 - The **gear** opens the settings: page title and subtitle, the theme (automatic, light or dark),
   the names of the sections, and whether each section is shown. You can also download all settings as one file or load such a file.
@@ -21,9 +31,10 @@ Everything is set on the page itself and stored on the server, so every device s
   is saved. If there is none, a symbol matching the name is used ("Drucker", "OctoPrint" → printer,
   "Plex" → TV, …), else the first letter. A symbol or the letter can also be chosen.
 - Cards open in a new tab. On phones they show only the icon, title and address.
-- **Server status** (link in the footer, `/_overview/status.html`): what the server runs. It
-  shows system, uptime, load, memory and disks, every site folder with its size and last change
-  (and whether it answers), the running systemd services and the open TCP ports.
+
+What it does not do: it does not put sites on the server (copy a folder into `/var/www/sites/`
+and it appears), it does not check whether the other pages in the network are up, and it sends
+no alerts.
 
 It is one small Python program with no dependencies beyond Python's standard library, plus plain
 HTML, CSS and JavaScript. It is meant for a private network: anyone who can open the page can
