@@ -1,7 +1,11 @@
-# <img src="static/icon.svg" width="40" height="40" alt="" align="top"> lan-overview
+<p align="center"><img src="static/icon.svg" width="96" height="96" alt=""></p>
 
-[![CI](https://github.com/StefanRiese/lan-overview/actions/workflows/ci.yml/badge.svg)](https://github.com/StefanRiese/lan-overview/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/StefanRiese/lan-overview)](https://github.com/StefanRiese/lan-overview/releases)
+<h1 align="center">lan-overview</h1>
+
+<p align="center">
+  <a href="https://github.com/StefanRiese/lan-overview/actions/workflows/ci.yml"><img src="https://github.com/StefanRiese/lan-overview/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/StefanRiese/lan-overview/releases"><img src="https://img.shields.io/github/v/release/StefanRiese/lan-overview" alt="Release"></a>
+</p>
 
 A start page and status dashboard for a small web server in the home network. It runs behind
 nginx, which stays the web server: nginx serves the static sites in `/var/www/sites/<name>/` and
