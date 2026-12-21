@@ -21,6 +21,9 @@ Everything is set on the page itself and stored on the server, so every device s
   is saved. If there is none, a symbol matching the name is used ("Drucker", "OctoPrint" → printer,
   "Plex" → TV, …), else the first letter. A symbol or the letter can also be chosen.
 - Cards open in a new tab. On phones they show only the icon, title and address.
+- **Server status** (link in the footer, `/_overview/status.html`): what the server runs. It
+  shows system, uptime, load, memory and disks, every site folder with its size and last change
+  (and whether it answers), the running systemd services and the open TCP ports.
 
 It is one small Python program with no dependencies beyond Python's standard library, plus plain
 HTML, CSS and JavaScript. It is meant for a private network: anyone who can open the page can
@@ -118,6 +121,7 @@ origin.
 | `PUT /api/order` | `{section, keys}`: the order of one section |
 | `GET /api/icon/<id>` | a link's fetched icon |
 | `GET /api/config`, `PUT /api/config` | download or replace the whole config |
+| `GET /api/status` | the status page's data: server, site folders, running services, open ports |
 
 ## Security
 

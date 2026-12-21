@@ -140,6 +140,21 @@ try {
   await p.emulateMedia({ colorScheme: "light" });
   assert.equal(await bg(), "rgb(245, 244, 241)", "automatic follows the light device");
 
+  step = "status page: linked from the footer, pages answer";
+  await p.setViewportSize({ width: 1100, height: 900 });
+  await p.click('#footer a:text-is("Server status")');
+  await p.waitForURL(/\/_overview\/status\.html$/);
+  await p.locator("#pages tbody tr").first().waitFor();
+  assert.deepEqual(await p.locator("#pages tbody tr td:nth-child(2)").allTextContents(), ["/", "/alpha/", "/beta/", "/empty/"]);
+  await p.locator("#pages .pill:not(:text('checking…'))").nth(3).waitFor();
+  const answers = await p.locator("#pages tbody tr td:nth-child(3)").allTextContents();
+  assert.ok(answers.slice(0, 3).every((a) => a.startsWith("OK")), `answers: ${answers}`);
+  assert.equal(answers[3], "error 404", "a folder without index.html does not answer");
+  assert.ok(await p.locator("#server .fact").count() >= 2);
+  await p.screenshot({ path: join(tmp, "..", "lan-overview-status.png"), fullPage: true });
+  await p.goBack();
+  await waitText("#title", "Restored");
+
   step = "phones: no descriptions";
   await p.setViewportSize({ width: 390, height: 800 });
   assert.equal(await p.locator("a.card p:visible").count(), 0);

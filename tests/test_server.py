@@ -13,7 +13,7 @@ import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 from lan_overview import __version__
-from lan_overview import pages
+from lan_overview import pages, status
 from lan_overview.icons import find_icon, image_type
 from lan_overview.server import main
 from lan_overview.store import Invalid, clean_config, clean_link
@@ -167,6 +167,32 @@ class TestIcons(unittest.TestCase):
         self.assertLess(time.time() - t, 2)
 
 
+class TestStatus(unittest.TestCase):
+    def test_hex_address(self):
+        self.assertEqual(status.hex_address("0100007F"), "127.0.0.1")
+        self.assertEqual(status.hex_address("00000000"), "0.0.0.0")
+        self.assertEqual(status.hex_address("00000000000000000000000001000000"), "::1")
+        self.assertEqual(status.hex_address("00000000000000000000000000000000"), "::")
+
+    def test_services_from_cgroups(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        for unit, procs in (("web.service", f"{os.getpid()}\n"), ("idle.service", ""), ("x.scope", "1\n")):
+            os.makedirs(os.path.join(root, unit))
+            with open(os.path.join(root, unit, "cgroup.procs"), "w") as f:
+                f.write(procs)
+        with open(os.path.join(root, "web.service", "memory.current"), "w") as f:
+            f.write("4096\n")
+        out = status.services(root)
+        self.assertEqual([(s["name"], s["processes"], s["memory"]) for s in out], [("web", 1, 4096)])
+        if os.path.exists("/proc/stat"):
+            self.assertLess(abs(out[0]["since"] - time.time()), 3600 * 24 * 365)
+
+    def test_ports_on_this_machine(self):
+        for p in status.ports():
+            self.assertIn(p["open"], ("all", "local", "some"))
+
+
 class TestServer(unittest.TestCase):
     """Each test gets a fresh server (and state) of its own."""
 
@@ -193,12 +219,26 @@ class TestServer(unittest.TestCase):
         status, hdrs, body = self.srv.call("GET", "/", raw=True)
         self.assertEqual(status, 200)
         self.assertIn(f"app.js?v={__version__}".encode(), body)
-        for path in ("/_overview/app.js", "/_overview/style.css", "/_overview/icon.svg"):
+        for path in ("/_overview/app.js", "/_overview/style.css", "/_overview/icon.svg",
+                     "/_overview/status.html", "/_overview/status.js"):
             self.assertEqual(self.srv.call("GET", path)[0], 200, path)
         for path in ("/_overview/../lan_overview/server.py", "/_overview/%2e%2e/README.md", "/_overview/x.py",
                      "/.new-gamma/index.html", "/alpha/../../config.json", "/nope/"):
             self.assertEqual(self.srv.call("GET", path)[0], 404, path)
         self.assertEqual(self.srv.call("GET", "/alpha/")[0], 200)
+
+    def test_status(self):
+        st, d = self.srv.call("GET", "/api/status")
+        self.assertEqual(st, 200)
+        self.assertEqual(d["server"]["version"], __version__)
+        sites = {s["name"]: s for s in d["sites"]}
+        self.assertEqual(sorted(sites), ["alpha", "beta", "empty"])  # not _icons or .new-gamma
+        self.assertEqual((sites["beta"]["title"], sites["beta"]["index"]), ("Beta renamed", True))
+        self.assertFalse(sites["empty"]["index"])
+        self.assertEqual((sites["alpha"]["files"], sites["empty"]["files"]), (2, 0))  # .keep is hidden
+        self.assertGreater(sites["alpha"]["size"], 0)
+        self.assertIsInstance(d["services"], list)
+        self.assertIsInstance(d["ports"], list)
 
     def test_starting_config(self):
         d = self.data()

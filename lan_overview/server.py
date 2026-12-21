@@ -1,9 +1,10 @@
 """HTTP server of the overview page, and the command line.
 
 Behind nginx, which serves the sites themselves and passes /, /_overview/ and
-/api/ here. Changes are only accepted from the overview page itself: JSON
-content type (a foreign page cannot send that without a CORS preflight, which
-is never allowed) and no cross-site Sec-Fetch-Site / Origin.
+/api/ here. /_overview/status.html with /api/status shows what the server runs.
+Changes are only accepted from the overview page itself: JSON content type (a
+foreign page cannot send that without a CORS preflight, which is never allowed)
+and no cross-site Sec-Fetch-Site / Origin.
 """
 
 import argparse
@@ -19,6 +20,7 @@ from urllib.parse import unquote, urlsplit
 
 from . import __version__
 from .pages import SITE_NAME, scan_sites
+from .status import collect as collect_status
 from .store import Invalid, Store, clean_config, clean_link, clean_order, clean_settings, clean_site
 
 MAX_BODY = 256 * 1024
@@ -148,6 +150,8 @@ class Handler(BaseHTTPRequestHandler):
                 "settings": doc["settings"], "sites": merged_sites(cfg.sites, doc["sites"]),
                 "links": doc["links"], "order": doc["order"],
             })
+        if path == "/api/status":
+            return self.reply(200, collect_status(cfg.sites, self.store.read()["sites"], self.server.server_address[1]))
         if path == "/api/config":
             return self.reply(200, self.store.export(),
                               [("Content-Disposition", 'attachment; filename="lan-overview-config.json"')])

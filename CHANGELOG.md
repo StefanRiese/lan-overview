@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-21
+
+### Added
+- Server status page at `/_overview/status.html`, linked in the overview's footer: the server
+  (system, uptime, load, memory, disks), every site folder with size, files and last change (and
+  whether the browser gets an answer from it), the running services and the open TCP ports.
+  It reads `/proc`, the cgroup tree and the unit files, so it works inside the service's sandbox
+  and needs no change to nginx. New `GET /api/status`.
+
 ## [1.1.1] - 2026-12-21
 
 ### Fixed

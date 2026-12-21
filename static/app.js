@@ -164,7 +164,9 @@ function render() {
     box.replaceChildren(...cards);
     section.querySelector(".empty").hidden = cards.length > 0;
   }
-  $("footer").textContent = `${data.host} · lan-overview ${data.version}`;
+  const status = el("a", "", "Server status");
+  status.href = "/_overview/status.html";
+  $("footer").replaceChildren(`${data.host} · lan-overview ${data.version} · `, status);
   for (const c of document.querySelectorAll("a.card")) c.draggable = editing;
   updateArrows();
 }
