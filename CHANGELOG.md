@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-21
+
+### Fixed
+- Settings saved by an older version get the defaults of newer settings (a 1.0.0 config had no
+  theme, so the server sent none).
+
 ## [1.1.0] - 2026-12-21
 
 ### Added

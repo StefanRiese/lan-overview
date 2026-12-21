@@ -200,6 +200,19 @@ def clean_config(doc):
     return out
 
 
+def with_defaults(settings):
+    """Settings saved by an older version, completed with the defaults of newer settings."""
+    out = copy.deepcopy(DEFAULT_SETTINGS)
+    if isinstance(settings, dict):
+        sections = settings.get("sections")
+        out.update({k: v for k, v in settings.items() if k != "sections"})
+        if isinstance(sections, dict):
+            for sec in SECTIONS:
+                if isinstance(sections.get(sec), dict):
+                    out["sections"][sec].update(sections[sec])
+    return out
+
+
 # ---- the store
 
 class Store:
@@ -229,7 +242,7 @@ class Store:
                 doc = json.load(f)
         except (OSError, ValueError):
             doc = {}
-        doc.setdefault("settings", copy.deepcopy(DEFAULT_SETTINGS))
+        doc["settings"] = with_defaults(doc.get("settings"))
         for key, empty in (("sites", {}), ("links", []), ("order", {})):
             doc.setdefault(key, empty)
         return doc

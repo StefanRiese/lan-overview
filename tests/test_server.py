@@ -282,6 +282,24 @@ class TestServer(unittest.TestCase):
         self.assertEqual(self.srv.call("PUT", "/api/config", {"links": "x"})[0], 400)
 
 
+class TestOlderState(unittest.TestCase):
+    def test_settings_get_new_defaults(self):
+        """A config saved before a setting existed (1.0.0 had no theme) gets its default."""
+        tmp = tempfile.mkdtemp()
+        try:
+            with open(os.path.join(tmp, "config.json"), "w") as f:
+                json.dump({"settings": {"title": "Old", "subtitle": "",
+                                        "sections": {"mine": {"name": "Mine", "hidden": True}}},
+                           "sites": {}, "links": [], "order": {}}, f)
+            from lan_overview.store import Store
+            s = Store(tmp).read()["settings"]
+            self.assertEqual((s["title"], s["theme"]), ("Old", "auto"))
+            self.assertEqual(s["sections"]["mine"], {"name": "Mine", "hidden": True})
+            self.assertEqual(s["sections"]["sites"]["name"], "Sites on this server")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class TestCommandLine(unittest.TestCase):
     def test_export_import(self):
         tmp = tempfile.mkdtemp()
