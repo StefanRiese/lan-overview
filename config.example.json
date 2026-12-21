@@ -1,0 +1,22 @@
+{
+ "format": 1,
+ "settings": {
+  "title": "Overview",
+  "subtitle": "Web pages in the home network. Only reachable from inside the LAN.",
+  "sections": {
+   "sites": {"name": "Sites on this server", "hidden": false},
+   "network": {"name": "Other pages in the network", "hidden": false},
+   "mine": {"name": "My links", "hidden": false}
+  }
+ },
+ "sites": {
+  "example-site": {"title": "", "desc": "Shown instead of the site's own description", "icon": "auto", "hidden": false}
+ },
+ "links": [
+  {"section": "network", "title": "Router", "url": "http://192.168.1.1", "desc": "Network settings", "icon": "auto"},
+  {"section": "network", "title": "NAS", "url": "https://192.168.1.2:5001", "desc": "Files and backups", "icon": "sym:nas"},
+  {"section": "network", "title": "Smart home", "url": "http://192.168.1.3:8123", "desc": "", "icon": "auto", "icon_file": "smart-home.png"},
+  {"section": "mine", "title": "Printer", "url": "http://192.168.1.4", "desc": "3D printer", "icon": "auto"}
+ ],
+ "order": {}
+}

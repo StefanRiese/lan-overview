@@ -1,0 +1,70 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Lint
+        run: pip install --quiet ruff && ruff check .
+      - name: Server tests
+        run: python -m unittest discover -s tests -t . -v
+
+  browser:
+    name: Browser test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/browser/package-lock.json
+      - name: Install Playwright
+        working-directory: tests/browser
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Run
+        run: node tests/browser/test.mjs
+
+  package:
+    name: Package (build and install on Debian 13)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: scripts/build-deb.sh dist
+      - name: Install in Debian 13 and start
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/tests/fixtures:/fix:ro" debian:trixie sh -euxc '
+            apt-get update -qq
+            apt-get install -y -qq /dist/lan-overview_*_all.deb curl >/dev/null
+            lan-overview --version
+            lan-overview check /usr/share/doc/lan-overview/config.example.json
+            test -f /usr/lib/systemd/system/lan-overview.service
+            mkdir -p /var/www/sites && cp -r /fix/sites/alpha /var/www/sites/
+            lan-overview --state /tmp/state --config /fix/config.json --port 8081 &
+            for i in $(seq 50); do curl -sf http://127.0.0.1:8081/api/data >/dev/null && break; sleep 0.2; done
+            curl -sf http://127.0.0.1:8081/ | grep -q app.js
+            curl -sf http://127.0.0.1:8081/api/data | grep -q "Alpha"
+            apt-get remove -y -qq lan-overview >/dev/null
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: dist/*.deb

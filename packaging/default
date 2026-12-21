@@ -1,0 +1,3 @@
+# Options for lan-overview (see: lan-overview --help). Restart after changes:
+#   systemctl restart lan-overview
+LAN_OVERVIEW_OPTS="--listen 127.0.0.1 --port 8081 --sites /var/www/sites"

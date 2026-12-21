@@ -1,0 +1,33 @@
+[Unit]
+Description=LAN overview: start page of the home network
+Documentation=https://github.com/StefanRiese/lan-overview
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=-/etc/default/lan-overview
+ExecStart=/usr/bin/lan-overview $LAN_OVERVIEW_OPTS
+DynamicUser=yes
+StateDirectory=lan-overview
+StateDirectoryMode=0755
+Restart=on-failure
+RestartSec=3
+
+# sandbox: reads the site folders and /etc/lan-overview, writes only its state directory
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+MemoryMax=96M
+
+[Install]
+WantedBy=multi-user.target

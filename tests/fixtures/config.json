@@ -1,0 +1,10 @@
+{
+ "settings": {"title": "Test overview", "subtitle": "For the tests", "sections": {}},
+ "sites": {"beta": {"title": "Beta renamed", "desc": "", "icon": "sym:printer", "hidden": false}},
+ "links": [
+  {"section": "network", "title": "Net one", "url": "http://192.0.2.10", "desc": "With a file icon", "icon": "auto", "icon_file": "net.png"},
+  {"section": "network", "title": "Router two", "url": "http://192.0.2.11", "desc": "", "icon": "auto"},
+  {"section": "mine", "title": "Mine one", "url": "http://192.0.2.12", "desc": "", "icon": "letter"}
+ ],
+ "order": {}
+}

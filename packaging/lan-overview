@@ -1,0 +1,3 @@
+#!/bin/sh
+# lan-overview: start page for the home network (see: lan-overview --help)
+PYTHONPATH=/usr/lib/lan-overview exec /usr/bin/python3 -P -m lan_overview "$@"

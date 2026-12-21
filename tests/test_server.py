@@ -1,0 +1,311 @@
+"""Tests of the server: start it on a free port with the fixtures and talk HTTP to it."""
+
+import json
+import os
+import shutil
+import socket
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+from lan_overview import __version__
+from lan_overview import pages
+from lan_overview.icons import find_icon, image_type
+from lan_overview.server import main
+from lan_overview.store import Invalid, clean_config, clean_link
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FIX = os.path.join(HERE, "fixtures")
+PNG = open(os.path.join(FIX, "icons", "net.png"), "rb").read()
+
+
+def closed_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Server:
+    """lan-overview in a thread, with its own state folder."""
+
+    def __init__(self, config=os.path.join(FIX, "config.json")):
+        self.tmp = tempfile.mkdtemp()
+        ready = os.path.join(self.tmp, "port")
+        args = ["--state", os.path.join(self.tmp, "state"), "--config", config,
+                "--sites", os.path.join(FIX, "sites"), "--port", "0", "--serve-sites", "--ready-file", ready]
+        threading.Thread(target=main, args=(args,), daemon=True).start()
+        for _ in range(100):
+            if os.path.exists(ready) and open(ready).read():
+                break
+            time.sleep(0.05)
+        self.base = f"http://127.0.0.1:{open(ready).read()}"
+
+    def call(self, method, path, body=None, headers=None, raw=False):
+        h = {"Content-Type": "application/json"} if body is not None else {}
+        h.update(headers or {})
+        data = None if body is None else (body if isinstance(body, bytes) else json.dumps(body).encode())
+        req = urllib.request.Request(self.base + path, data=data, method=method, headers=h)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                status, hdrs, out = r.status, r.headers, r.read()
+        except urllib.error.HTTPError as e:
+            status, hdrs, out = e.code, e.headers, e.read()
+        if raw:
+            return status, hdrs, out
+        return status, (json.loads(out) if out and "json" in hdrs.get("Content-Type", "") else out)
+
+    def close(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+class IconPages:
+    """A tiny web server with a page that names its icon, for the icon lookup."""
+
+    def __init__(self):
+        root = self.root = tempfile.mkdtemp()
+        with open(os.path.join(root, "index.html"), "w") as f:
+            f.write('<html><head><link rel="mask-icon" href="/mask.svg">'
+                    '<link rel="apple-touch-icon" sizes="180x180" href="/touch.png"></head></html>')
+        with open(os.path.join(root, "touch.png"), "wb") as f:
+            f.write(PNG)
+        os.makedirs(os.path.join(root, "noicon"))
+        with open(os.path.join(root, "noicon", "index.html"), "w") as f:
+            f.write("<html><head><title>x</title></head></html>")
+
+        class Quiet(SimpleHTTPRequestHandler):
+            def __init__(s, *a, **k):
+                super().__init__(*a, directory=root, **k)
+
+            def log_message(s, *a):
+                pass
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.httpd.server_port}"
+
+    def close(self):
+        self.httpd.shutdown()
+        shutil.rmtree(self.root, ignore_errors=True)
+
+
+class TestPages(unittest.TestCase):
+    def test_scan_sites(self):
+        sites = {s["name"]: s for s in pages.scan_sites(os.path.join(FIX, "sites"))}
+        self.assertEqual(sorted(sites), ["alpha", "beta"])  # not .new-gamma, _icons, empty
+        self.assertEqual(sites["alpha"]["title"], "Alpha & Co")
+        self.assertEqual(sites["alpha"]["desc"], "First test site.")
+        self.assertEqual(sites["alpha"]["icon"], "/alpha/icon.svg")
+        self.assertEqual(sites["beta"]["title"], "Beta Drucker")  # the <title> in <body> is ignored
+        self.assertEqual(sites["beta"]["icon"], "")
+
+    def test_site_icon_addresses(self):
+        self.assertEqual(pages.site_icon("x", "./logo.svg"), "/x/logo.svg")
+        self.assertEqual(pages.site_icon("x", "/logo.svg"), "/logo.svg")
+        self.assertEqual(pages.site_icon("x", "https://a.example/i.png"), "https://a.example/i.png")
+        for bad in ("javascript:alert(1)", "data:image/png;base64,xx", "//evil.example/i.png", ""):
+            self.assertEqual(pages.site_icon("x", bad), "", bad)
+
+    def test_best_icon(self):
+        head = pages.parse_head('<link rel="icon" href="a.ico"><link rel="icon" sizes="96x96" href="b.png">'
+                                '<link rel="mask-icon" href="m.svg"><link rel="apple-touch-icon" href="t.png">')
+        self.assertEqual(head.best_icon(), "t.png")
+
+
+class TestChecks(unittest.TestCase):
+    def test_link(self):
+        link = clean_link({"title": " A  b ", "url": "192.168.1.5:8080/x", "section": "network"})
+        self.assertEqual(link, {"section": "network", "title": "A b", "url": "http://192.168.1.5:8080/x",
+                                "desc": "", "icon": "auto"})
+        for bad in ({"title": "x", "url": "javascript:alert(1)"}, {"title": "x", "url": "ftp://a"},
+                    {"title": "", "url": "http://a"}, {"title": "x", "url": "http://a b"},
+                    {"title": "x" * 81, "url": "http://a"}, {"title": "x", "url": "http://a", "icon": "sym:<b>"},
+                    {"title": "x", "url": "http://a", "section": "sites"}, {"title": 5, "url": "http://a"}, []):
+            with self.assertRaises(Invalid, msg=bad):
+                clean_link(bad)
+
+    def test_config(self):
+        doc = clean_config(json.load(open(os.path.join(HERE, "..", "config.example.json"))))
+        self.assertEqual(len(doc["links"]), 4)
+        self.assertTrue(all(len(x["id"]) == 12 for x in doc["links"]))
+        self.assertEqual(doc["links"][2]["icon_file"], "smart-home.png")
+        self.assertEqual(clean_config({})["settings"]["sections"]["mine"]["name"], "My links")
+        for bad in ({"sites": {"../x": {}}}, {"links": [{"title": "x", "url": "x", "icon_file": "../etc"}]},
+                    {"settings": {"title": 3}}, {"links": "no"}, {"order": {"sites": [1]}}):
+            with self.assertRaises(Invalid, msg=bad):
+                clean_config(bad)
+
+    def test_image_type(self):
+        self.assertEqual(image_type(PNG), "image/png")
+        self.assertEqual(image_type(b"\x00\x00\x01\x00rest"), "image/x-icon")
+        self.assertEqual(image_type(b'<?xml version="1.0"?><svg xmlns="x"></svg>'), "image/svg+xml")
+        self.assertIsNone(image_type(b"<html><body>not an image</body></html>"))
+        self.assertIsNone(image_type(b"<svgfoo>"))
+
+
+class TestIcons(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.web = IconPages()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.web.close()
+
+    def test_page_icon(self):
+        self.assertEqual(find_icon(self.web.base + "/"), ("image/png", PNG))
+
+    def test_no_icon(self):
+        self.assertIsNone(find_icon(self.web.base + "/noicon/"))
+
+    def test_unreachable_is_quick(self):
+        t = time.time()
+        self.assertIsNone(find_icon(f"http://127.0.0.1:{closed_port()}/"))
+        self.assertLess(time.time() - t, 2)
+
+
+class TestServer(unittest.TestCase):
+    """Each test gets a fresh server (and state) of its own."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.web = IconPages()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.web.close()
+
+    def setUp(self):
+        self.srv = Server()
+
+    def tearDown(self):
+        self.srv.close()
+
+    def data(self):
+        status, d = self.srv.call("GET", "/api/data")
+        self.assertEqual(status, 200)
+        return d
+
+    def test_page_and_static(self):
+        status, hdrs, body = self.srv.call("GET", "/", raw=True)
+        self.assertEqual(status, 200)
+        self.assertIn(f"app.js?v={__version__}".encode(), body)
+        for path in ("/_overview/app.js", "/_overview/style.css", "/_overview/icon.svg"):
+            self.assertEqual(self.srv.call("GET", path)[0], 200, path)
+        for path in ("/_overview/../lan_overview/server.py", "/_overview/%2e%2e/README.md", "/_overview/x.py",
+                     "/.new-gamma/index.html", "/alpha/../../config.json", "/nope/"):
+            self.assertEqual(self.srv.call("GET", path)[0], 404, path)
+        self.assertEqual(self.srv.call("GET", "/alpha/")[0], 200)
+
+    def test_starting_config(self):
+        d = self.data()
+        self.assertEqual(d["settings"]["title"], "Test overview")
+        self.assertEqual(d["settings"]["sections"]["sites"]["name"], "Sites on this server")
+        net = [x for x in d["links"] if x["section"] == "network"]
+        self.assertEqual([x["title"] for x in net][:2], ["Net one", "Router two"])
+        self.assertEqual(net[0]["favicon"], "image/png")  # from icons/net.png next to the config
+        status, hdrs, body = self.srv.call("GET", f"/api/icon/{net[0]['id']}?v=1", raw=True)
+        self.assertEqual((status, body), (200, PNG))
+        self.assertIn("sandbox", hdrs["Content-Security-Policy"])
+        beta = next(s for s in d["sites"] if s["name"] == "beta")
+        self.assertEqual((beta["title"], beta["own"]["title"], beta["choice"]),
+                         ("Beta renamed", "Beta Drucker", "sym:printer"))
+
+    def test_link_lifecycle(self):
+        status, link = self.srv.call("POST", "/api/links", {"title": "Icon page", "url": self.web.base + "/",
+                                                             "section": "mine"})
+        self.assertEqual(status, 201)
+        self.assertEqual(link["favicon"], "image/png")
+        status, link2 = self.srv.call("PUT", f"/api/links/{link['id']}",
+                                      {"title": "Moved", "url": self.web.base + "/noicon/", "section": "network",
+                                       "icon": "sym:tv"})
+        self.assertEqual((status, link2["section"], link2["favicon"], link2["icon"]), (200, "network", "", "sym:tv"))
+        self.assertEqual(self.srv.call("GET", f"/api/icon/{link['id']}")[0], 404)
+        self.assertEqual(self.srv.call("DELETE", f"/api/links/{link['id']}")[0], 204)
+        self.assertEqual(self.srv.call("DELETE", f"/api/links/{link['id']}")[0], 404)
+        self.assertNotIn(link["id"], [x["id"] for x in self.data()["links"]])
+
+    def test_bad_requests(self):
+        c = self.srv.call
+        self.assertEqual(c("POST", "/api/links", {"title": "x", "url": "javascript:alert(1)"})[0], 400)
+        self.assertEqual(c("POST", "/api/links", b"{not json", {"Content-Type": "application/json"})[0], 400)
+        self.assertEqual(c("POST", "/api/links", b'{"title":"x","url":"http://a"}',
+                           {"Content-Type": "text/plain"})[0], 415)
+        self.assertEqual(c("PUT", "/api/links/000000000000", {"title": "x", "url": "http://a"})[0], 404)
+        self.assertEqual(c("PUT", "/api/sites/../x", {})[0], 404)
+        self.assertEqual(c("PUT", "/api/order", {"section": "nope", "keys": []})[0], 400)
+        self.assertEqual(c("PUT", "/api/settings", {"title": "x" * 81})[0], 400)
+
+    def test_foreign_pages_cannot_change(self):
+        link = {"title": "x", "url": "http://a"}
+        for headers in ({"Origin": "http://evil.example"}, {"Sec-Fetch-Site": "cross-site"}):
+            for method, path, body in (("POST", "/api/links", link), ("PUT", "/api/settings", {}),
+                                       ("PUT", "/api/order", {"section": "sites", "keys": []}),
+                                       ("PUT", "/api/config", {}), ("PUT", "/api/sites/alpha", {}),
+                                       ("DELETE", "/api/links/000000000000", None)):
+                self.assertEqual(self.srv.call(method, path, body, headers)[0], 403, (method, path, headers))
+        same = {"Origin": self.srv.base, "Sec-Fetch-Site": "same-origin"}
+        self.assertEqual(self.srv.call("PUT", "/api/order", {"section": "sites", "keys": []}, same)[0], 204)
+
+    def test_settings_sites_order(self):
+        c = self.srv.call
+        status, s = c("PUT", "/api/settings", {"title": "Home", "subtitle": "",
+                                               "sections": {"network": {"name": "LAN", "hidden": True}}})
+        self.assertEqual(status, 200)
+        d = self.data()
+        self.assertEqual((d["settings"]["title"], d["settings"]["sections"]["network"]),
+                         ("Home", {"name": "LAN", "hidden": True}))
+        self.assertEqual(d["settings"]["sections"]["mine"]["name"], "My links")  # missing: default
+        self.assertEqual(c("PUT", "/api/sites/alpha", {"title": "", "desc": "Mine", "icon": "letter",
+                                                       "hidden": True})[0], 200)
+        alpha = next(s for s in self.data()["sites"] if s["name"] == "alpha")
+        self.assertEqual((alpha["title"], alpha["desc"], alpha["hidden"]), ("Alpha & Co", "Mine", True))
+        self.assertEqual(c("PUT", "/api/order", {"section": "sites", "keys": ["beta", "alpha", "beta"]})[0], 204)
+        self.assertEqual(self.data()["order"]["sites"], ["beta", "alpha"])
+
+    def test_config_round_trip(self):
+        status, hdrs, body = self.srv.call("GET", "/api/config", raw=True)
+        self.assertIn("attachment", hdrs["Content-Disposition"])
+        doc = json.loads(body)
+        self.assertTrue(all("favicon" not in x for x in doc["links"]))
+        doc["settings"]["title"] = "Loaded"
+        self.assertEqual(self.srv.call("PUT", "/api/config", doc)[0], 204)
+        d = self.data()
+        self.assertEqual(d["settings"]["title"], "Loaded")
+        self.assertEqual([x["id"] for x in d["links"]], [x["id"] for x in doc["links"]])  # ids kept: order stays valid
+        self.assertEqual(self.srv.call("PUT", "/api/config", {"links": "x"})[0], 400)
+
+
+class TestCommandLine(unittest.TestCase):
+    def test_export_import(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            state = os.path.join(tmp, "state")
+            conf = os.path.join(FIX, "config.json")
+            out = os.path.join(tmp, "out.json")
+            import contextlib
+            import io
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(main(["--state", state, "--config", conf, "export"]), 0)
+            exported = json.loads(buf.getvalue())
+            self.assertEqual(exported["settings"]["title"], "Test overview")
+            exported["settings"]["title"] = "Imported"
+            json.dump(exported, open(out, "w"))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["--state", state, "import", out]), 0)
+                self.assertEqual(main(["check", out]), 0)
+            self.assertEqual(json.load(open(os.path.join(state, "config.json")))["settings"]["title"], "Imported")
+            with open(out, "w") as f:
+                f.write('{"links": 1}')
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(main(["check", out]), 1)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    unittest.main()
