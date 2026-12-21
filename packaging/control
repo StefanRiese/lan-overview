@@ -8,8 +8,11 @@ Section: web
 Priority: optional
 Installed-Size: @SIZE@
 Homepage: https://github.com/StefanRiese/lan-overview
-Description: start page for the home network
- Lists the static sites served by the same nginx, the other web pages of
- the LAN and shared links, with icons. Everything is set on the page itself
- (gear icon) and stored on the server; a starting config can be put in
- /etc/lan-overview/config.json. Python standard library only.
+Description: start page and status dashboard for a LAN web server
+ Runs behind nginx on a small web server in the home network. The overview
+ lists the static sites served by the same nginx, the other web pages of the
+ LAN and shared links, with icons. Everything is set on the page itself (gear
+ icon) and stored on the server; a starting config can be put in
+ /etc/lan-overview/config.json. The server status page shows the system,
+ the site folders, the running services and the open ports.
+ Python standard library only.
