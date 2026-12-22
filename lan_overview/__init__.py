@@ -6,4 +6,4 @@ arrange (stored on the server). A status page shows the system, the site
 folders, the running services and the open ports. Python standard library only.
 """
 
-__version__ = "1.3.0"
+__version__ = "1.4.0"

@@ -36,9 +36,9 @@ sees the same page:
   "Plex" → TV, …), else the first letter. A symbol or the letter can also be chosen.
 - Cards open in a new tab. On phones they show only the icon, title and address.
 
-What it does not do: it does not put sites on the server (copy a folder into `/var/www/sites/`
-and it appears), it does not check whether the other pages in the network are up, and it sends
-no alerts.
+Sites are put on the server with `lan-overview deploy` (see [Sites](#sites)). What it does not
+do: it does not check whether the other pages in the network are up, and it sends no alerts
+(but [Home Assistant](#home-assistant) can).
 
 It is one small Python program with no dependencies beyond Python's standard library, plus plain
 HTML, CSS and JavaScript. It is meant for a private network: anyone who can open the page can
@@ -63,6 +63,31 @@ rm /etc/nginx/sites-enabled/default && nginx -t && systemctl reload nginx
 
 Updates: install the newer `.deb` the same way. Settings and links are kept.
 Remove with `apt remove lan-overview`; `apt purge lan-overview` also deletes the stored data.
+
+## Sites
+
+A site is a folder in `/var/www/sites/<name>/` with an `index.html` at the top, served at
+`/<name>/`. Its `<title>`, `<meta name="description">` and icon (`<link rel="icon">`) are what the
+overview shows. Put a built site there with `deploy`, as root on the server:
+
+```sh
+lan-overview deploy shop ./dist            # a folder: adds /shop/, or replaces it
+lan-overview deploy shop site.tar.gz       # a tar archive
+lan-overview remove shop                   # takes /shop/ off the server
+```
+
+The new version is unpacked next to the old one and swapped in at once, so visitors never see a
+half-copied site; if anything fails, the old one stays. Hidden files (`.git`, `.DS_Store`, …)
+are left out, files get the rights nginx needs, and links are not followed. The name may have
+small letters, digits and `-`.
+
+`-` reads a tar archive from stdin, so a site can go up from another computer in one line:
+
+```sh
+tar -C dist -cz . | ssh root@server lan-overview deploy shop -
+# in a Proxmox container (CT 107 here), through the Proxmox host:
+tar -C dist -cz . | ssh root@proxmox pct exec 107 -- lan-overview deploy shop -
+```
 
 ## Configuration
 

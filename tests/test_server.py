@@ -1,9 +1,12 @@
 """Tests of the server: start it on a free port with the fixtures and talk HTTP to it."""
 
+import contextlib
+import io
 import json
 import os
 import shutil
 import socket
+import tarfile
 import tempfile
 import threading
 import time
@@ -13,7 +16,7 @@ import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 from lan_overview import __version__
-from lan_overview import pages, status
+from lan_overview import deploy, pages, status
 from lan_overview.icons import find_icon, image_type
 from lan_overview.server import main
 from lan_overview.store import Invalid, clean_config, clean_link
@@ -204,6 +207,87 @@ class TestStatus(unittest.TestCase):
     def test_ports_on_this_machine(self):
         for p in status.ports():
             self.assertIn(p["open"], ("all", "local", "some"))
+
+
+class TestDeploy(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.sites = os.path.join(self.tmp, "sites")
+        os.makedirs(self.sites)
+
+    def make_site(self, title, extra=()):
+        src = tempfile.mkdtemp(dir=self.tmp)
+        os.makedirs(os.path.join(src, "assets"))
+        os.makedirs(os.path.join(src, ".git"))
+        files = {"index.html": f"<title>{title}</title>", "assets/app.js": "x", ".git/config": "secret", **dict(extra)}
+        for rel, text in files.items():
+            with open(os.path.join(src, rel), "w") as f:
+                f.write(text)
+        os.chmod(os.path.join(src, "assets", "app.js"), 0o600)
+        return src
+
+    def tar_of(self, src, names=None):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+            for n in names or os.listdir(src):
+                tar.add(os.path.join(src, n), arcname=n)
+        buf.seek(0)
+        return buf
+
+    def test_folder_then_replace(self):
+        self.assertEqual(deploy.deploy(self.sites, "shop", self.make_site("One"))[0::2], (2, False))
+        live = os.path.join(self.sites, "shop")
+        self.assertFalse(os.path.exists(os.path.join(live, ".git")))  # hidden files stay behind
+        self.assertEqual(os.stat(os.path.join(live, "assets", "app.js")).st_mode & 0o777, 0o644)
+        files, _size, replaced = deploy.deploy(self.sites, "shop", self.make_site("Two"))
+        self.assertTrue(replaced)
+        self.assertEqual(pages.scan_sites(self.sites)[0]["title"], "Two")
+        self.assertEqual(sorted(os.listdir(self.sites)), ["shop"])  # no .new-/.old- left
+
+    def test_tar_on_stdin(self):
+        src = self.make_site("Tar")
+        files, _size, replaced = deploy.deploy(self.sites, "tarred", "-", stdin=self.tar_of(src))
+        self.assertEqual((files, replaced), (2, False))
+        self.assertTrue(os.path.isfile(os.path.join(self.sites, "tarred", "assets", "app.js")))
+
+    def test_refused(self):
+        src = self.make_site("X")
+        for name in ("Bad", "-x", "../x", ".x", ""):
+            with self.assertRaises(deploy.DeployError, msg=name):
+                deploy.deploy(self.sites, name, src)
+        empty = tempfile.mkdtemp(dir=self.tmp)
+        with self.assertRaisesRegex(deploy.DeployError, "index.html"):
+            deploy.deploy(self.sites, "empty", empty)
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tar:
+            info = tarfile.TarInfo("../evil.html")
+            info.size = 1
+            tar.addfile(info, io.BytesIO(b"x"))
+        buf.seek(0)
+        with self.assertRaisesRegex(deploy.DeployError, "unsafe"):
+            deploy.deploy(self.sites, "evil", "-", stdin=buf)
+        with self.assertRaisesRegex(deploy.DeployError, "not a tar"):
+            deploy.deploy(self.sites, "junk", "-", stdin=io.BytesIO(b"no archive"))
+        self.assertEqual(os.listdir(self.sites), [])  # nothing half-made left over
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "evil.html")))
+
+    def test_failed_update_keeps_the_old_site(self):
+        deploy.deploy(self.sites, "keep", self.make_site("Old"))
+        with self.assertRaises(deploy.DeployError):
+            deploy.deploy(self.sites, "keep", tempfile.mkdtemp(dir=self.tmp))
+        self.assertEqual(pages.scan_sites(self.sites)[0]["title"], "Old")
+
+    def test_remove_and_command_line(self):
+        src = self.make_site("Cli")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(["--sites", self.sites, "deploy", "cli", src]), 0)
+            self.assertEqual(main(["--sites", self.sites, "remove", "cli"]), 0)
+        self.assertIn("added /cli/: 2 files", out.getvalue())
+        self.assertEqual(os.listdir(self.sites), [])
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["--sites", self.sites, "remove", "cli"]), 1)
 
 
 class TestServer(unittest.TestCase):

@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-22
+
+### Added
+- `lan-overview deploy <name> <source>` puts a built site on the server as `/<name>/`, from a
+  folder, a tar archive, or a tar archive on stdin (`-`, for one line over SSH). The new version
+  is swapped in at once; if anything fails, the old one stays. Hidden files are left out and the
+  rights are set for nginx. `lan-overview remove <name>` takes a site off.
+
 ## [1.3.0] - 2026-12-22
 
 ### Added

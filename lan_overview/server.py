@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
 from . import __version__
+from .deploy import DeployError, deploy, remove
 from .pages import SITE_NAME, scan_sites
 from .status import collect as collect_status
 from .status import health
@@ -265,10 +266,28 @@ def main(argv=None):
     sub.add_parser("export", help="print the current config (the same as the settings download)")
     sub.add_parser("import", help="replace everything by a config file (stop the server first)").add_argument("file")
     sub.add_parser("check", help="check a config file").add_argument("file")
+    dep = sub.add_parser("deploy", help="put a site on the server as /<name>/ (replaces the old version)",
+                         description="Copies a built site into the site folder and swaps it in at once. "
+                                     "SOURCE is a folder, a tar archive, or - for a tar archive on stdin.")
+    dep.add_argument("name", help="the site's address: /<name>/")
+    dep.add_argument("source", help="folder with index.html at the top, a .tar(.gz), or -")
+    sub.add_parser("remove", help="take a site off the server").add_argument("name")
     args = p.parse_args(argv)
 
     if args.command is None:
         return serve(args)
+    if args.command in ("deploy", "remove"):
+        try:
+            if args.command == "remove":
+                remove(args.sites, args.name)
+                print(f"removed /{args.name}/")
+                return 0
+            files, size, replaced = deploy(args.sites, args.name, args.source)
+        except (DeployError, OSError) as e:
+            print(f"lan-overview {args.command}: {e}", file=sys.stderr)
+            return 1
+        print(f"{'updated' if replaced else 'added'} /{args.name}/: {files} files, {size / 1024:.0f} KB")
+        return 0
     if args.command == "export":
         json.dump(make_store(args).export(), sys.stdout, ensure_ascii=False, indent=1)
         print()
