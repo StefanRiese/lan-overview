@@ -23,9 +23,9 @@
     <h1 id="title">Overview</h1>
     <p class="sub" id="subtitle"></p>
   </div>
-  <button type="button" id="gear" class="iconbtn" title="Settings" aria-label="Settings">
+  <a id="gear" class="iconbtn" href="/_overview/settings.html" title="Settings &amp; status" aria-label="Settings and status">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-  </button>
+  </a>
 </header>
 
 <section data-section="sites">
@@ -48,49 +48,6 @@
 </main>
 
 <div id="toast" role="status" aria-live="polite"></div>
-
-<!-- page settings, opened with the gear -->
-<dialog id="settings" aria-labelledby="settings-h">
-  <form method="dialog" id="settings-form">
-    <h2 id="settings-h">Settings</h2>
-    <fieldset>
-      <legend>Page</legend>
-      <label>Title <input name="title" maxlength="80" required></label>
-      <label>Subtitle <input name="subtitle" maxlength="200"></label>
-      <div class="field">
-        <span class="note">Theme</span>
-        <div class="segmented" role="radiogroup" aria-label="Theme">
-          <label><input type="radio" name="theme" value="auto"><span>Automatic</span></label>
-          <label><input type="radio" name="theme" value="light"><span>Light</span></label>
-          <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
-        </div>
-        <span class="note">Automatic follows each device's light or dark mode.</span>
-      </div>
-    </fieldset>
-    <fieldset id="section-settings">
-      <legend>Sections</legend>
-    </fieldset>
-    <div class="row">
-      <button value="save" class="primary">Save</button>
-      <button value="cancel" formnovalidate>Cancel</button>
-    </div>
-    <fieldset>
-      <legend>Cards</legend>
-      <p class="note">Add, change, remove and arrange the cards of all sections.</p>
-      <button type="button" id="edit-cards">Edit cards</button>
-    </fieldset>
-    <fieldset>
-      <legend>Backup</legend>
-      <p class="note">All settings, sites and links as one file. Loading a file replaces everything.</p>
-      <div class="row">
-        <a class="button" href="/api/config" download="lan-overview-config.json">Download settings</a>
-        <button type="button" id="load-config">Load settings…</button>
-        <input type="file" id="config-file" accept="application/json,.json" hidden>
-      </div>
-    </fieldset>
-    <p class="note" id="about"></p>
-  </form>
-</dialog>
 
 <!-- one card: a site's settings, or a link -->
 <dialog id="item" aria-labelledby="item-h">

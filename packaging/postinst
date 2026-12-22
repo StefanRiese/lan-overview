@@ -1,7 +1,27 @@
 #!/bin/sh
 set -e
-if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
-    systemctl daemon-reload
-    systemctl enable lan-overview.service >/dev/null 2>&1 || true
-    systemctl restart lan-overview.service
+if [ "$1" = configure ]; then
+    systemd=; [ -d /run/systemd/system ] && systemd=1
+    # 1.5.0: a fixed system user instead of systemd's DynamicUser (it may write the site folder
+    # when uploads are on). While the old service runs, its dynamic user has the same name.
+    if ! grep -q '^lan-overview:' /etc/passwd; then
+        [ -n "$systemd" ] && systemctl stop lan-overview.service 2>/dev/null || true
+        useradd --system --user-group --no-create-home --home-dir /nonexistent \
+            --shell /usr/sbin/nologin lan-overview
+    fi
+    # state of the dynamic user (1.4.0 and older): /var/lib/private/lan-overview
+    if [ -d /var/lib/private/lan-overview ]; then
+        [ -n "$systemd" ] && systemctl stop lan-overview.service 2>/dev/null || true
+        [ -L /var/lib/lan-overview ] && rm /var/lib/lan-overview
+        [ -e /var/lib/lan-overview ] || mv /var/lib/private/lan-overview /var/lib/lan-overview
+    fi
+    mkdir -p /var/lib/lan-overview
+    chown -R lan-overview:lan-overview /var/lib/lan-overview
+    chmod 755 /var/lib/lan-overview
+    [ -f /etc/lan-overview/upload-password ] && chgrp lan-overview /etc/lan-overview/upload-password
+    if [ -n "$systemd" ]; then
+        systemctl daemon-reload
+        systemctl enable lan-overview.service >/dev/null 2>&1 || true
+        systemctl restart lan-overview.service
+    fi
 fi

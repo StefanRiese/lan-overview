@@ -64,6 +64,29 @@ jobs:
             curl -sf http://127.0.0.1:8081/api/data | grep -q "Alpha"
             apt-get remove -y -qq lan-overview >/dev/null
           '
+      - name: Upgrade from the dynamic user (1.4.0 and older), uploads on, deploy
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/tests/fixtures:/fix:ro" debian:trixie sh -euxc '
+            apt-get update -qq
+            # the state as systemd left it for DynamicUser=yes
+            mkdir -p /var/lib/private/lan-overview && chmod 700 /var/lib/private
+            echo "{\"format\": 1}" > /var/lib/private/lan-overview/config.json
+            chown -R 61234:61234 /var/lib/private/lan-overview
+            ln -s private/lan-overview /var/lib/lan-overview
+            apt-get install -y -qq /dist/lan-overview_*_all.deb >/dev/null
+            grep -q "^lan-overview:" /etc/passwd
+            test -d /var/lib/lan-overview && test ! -L /var/lib/lan-overview
+            test ! -e /var/lib/private/lan-overview
+            test "$(stat -c %U /var/lib/lan-overview/config.json)" = lan-overview
+            mkdir -p /var/www/sites && cp -r /fix/sites/alpha /var/www/sites/
+            echo "ci password 123" | lan-overview set-upload-password
+            test "$(stat -c %U:%G /var/www/sites/alpha/index.html)" = lan-overview:lan-overview
+            test "$(stat -c %G /etc/lan-overview/upload-password)" = lan-overview
+            mkdir /tmp/site && echo "<title>CI</title>" > /tmp/site/index.html
+            lan-overview deploy ci /tmp/site
+            test "$(stat -c %U /var/www/sites/ci/index.html)" = lan-overview
+            su -s /bin/sh lan-overview -c "test -w /var/www/sites && test -r /etc/lan-overview/upload-password"
+          '
       - uses: actions/upload-artifact@v4
         with:
           name: deb

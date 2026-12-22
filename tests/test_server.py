@@ -13,10 +13,12 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+import zipfile
+from unittest import mock
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 from lan_overview import __version__
-from lan_overview import deploy, pages, status
+from lan_overview import deploy, pages, status, uploads
 from lan_overview.icons import find_icon, image_type
 from lan_overview.server import main
 from lan_overview.store import Invalid, clean_config, clean_link
@@ -35,11 +37,12 @@ def closed_port():
 class Server:
     """lan-overview in a thread, with its own state folder."""
 
-    def __init__(self, config=os.path.join(FIX, "config.json")):
+    def __init__(self, config=os.path.join(FIX, "config.json"), sites=os.path.join(FIX, "sites"), extra=()):
         self.tmp = tempfile.mkdtemp()
         ready = os.path.join(self.tmp, "port")
-        args = ["--state", os.path.join(self.tmp, "state"), "--config", config,
-                "--sites", os.path.join(FIX, "sites"), "--port", "0", "--serve-sites", "--ready-file", ready]
+        args = ["--state", os.path.join(self.tmp, "state"), "--config", config, "--sites", sites,
+                "--upload-key", os.path.join(self.tmp, "no-upload-key"),
+                "--port", "0", "--serve-sites", "--ready-file", ready, *extra]
         threading.Thread(target=main, args=(args,), daemon=True).start()
         for _ in range(100):
             if os.path.exists(ready) and open(ready).read():
@@ -290,6 +293,112 @@ class TestDeploy(unittest.TestCase):
             self.assertEqual(main(["--sites", self.sites, "remove", "cli"]), 1)
 
 
+def zip_of(files, folder=""):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name, text in files.items():
+            z.writestr(folder + name, text)
+    return buf.getvalue()
+
+
+class TestUploads(unittest.TestCase):
+    PW = "correct horse"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pauses = (uploads.PAUSE_PER_FAILURE, uploads.PAUSE_AFTER_FAILURE)
+        uploads.PAUSE_PER_FAILURE = uploads.PAUSE_AFTER_FAILURE = 0.01  # the real pauses only slow the tests
+        cls.tmp = tempfile.mkdtemp()
+        cls.sites = os.path.join(cls.tmp, "sites")
+        shutil.copytree(os.path.join(FIX, "sites"), cls.sites)
+        cls.key = os.path.join(cls.tmp, "upload-password")
+        uploads.write_key(cls.key, cls.PW)
+        cls.srv = Server(sites=cls.sites, extra=["--upload-key", cls.key, "--max-upload", "1"])
+
+    @classmethod
+    def tearDownClass(cls):
+        uploads.PAUSE_PER_FAILURE, uploads.PAUSE_AFTER_FAILURE = cls.pauses
+        cls.srv.close()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def put(self, name, body, password=PW, ctype="application/zip", headers=None):
+        h = {"Content-Type": ctype, "X-Upload-Password": password, **(headers or {})}
+        return self.srv.call("PUT", f"/api/sites/{name}/files", body, headers=h)
+
+    def test_password_hash(self):
+        stored = uploads.make_hash("secret pw")
+        self.assertTrue(uploads.check_hash(stored, "secret pw"))
+        self.assertFalse(uploads.check_hash(stored, "Secret pw"))
+        self.assertFalse(uploads.check_hash("garbage", "secret pw"))
+        self.assertNotIn("secret", stored)
+
+    def test_add_update_remove(self):
+        self.assertEqual(self.srv.call("GET", "/api/data")[1]["uploads"], "on")
+        st, d = self.put("fresh", zip_of({"index.html": "<title>Fresh</title>", "a/b.js": "x"}, "dist/"))
+        self.assertEqual((st, d["files"], d["replaced"]), (200, 2, False))
+        self.assertEqual(self.srv.call("GET", "/fresh/a/b.js")[0], 200)  # dist/ was lifted
+        st, d = self.put("fresh", zip_of({"index.html": "<title>Fresh 2</title>"}))
+        self.assertEqual((st, d["replaced"]), (200, True))
+        titles = {s["name"]: s["title"] for s in self.srv.call("GET", "/api/data")[1]["sites"]}
+        self.assertEqual(titles["fresh"], "Fresh 2")
+        st, _ = self.srv.call("DELETE", "/api/sites/fresh", headers={"X-Upload-Password": self.PW})
+        self.assertEqual(st, 204)
+        self.assertFalse(os.path.exists(os.path.join(self.sites, "fresh")))
+        self.assertEqual([n for n in os.listdir(self.sites) if n.startswith(".upload")], [])
+
+    def test_refused(self):
+        ok_zip = zip_of({"index.html": "x"})
+        self.assertEqual(self.put("nope", ok_zip, password="wrong")[0], 401)
+        self.assertEqual(self.srv.call("POST", "/api/uploads/check", headers={"X-Upload-Password": "x"})[0], 401)
+        self.assertEqual(self.srv.call("POST", "/api/uploads/check", headers={"X-Upload-Password": self.PW})[0], 204)
+        self.assertEqual(self.put("nope", ok_zip, ctype="application/octet-stream")[0], 415)
+        self.assertEqual(self.put("nope", ok_zip, headers={"Origin": "http://evil.example"})[0], 403)
+        self.assertEqual(self.put("nope", b"x" * (1024 * 1024 + 1))[0], 413)  # --max-upload 1
+        st, d = self.put("nope", zip_of({"readme.txt": "x"}))
+        self.assertEqual(st, 400)
+        self.assertIn("index.html", d["error"])
+        st, d = self.put("nope", zip_of({"../../evil.html": "x", "index.html": "x"}))
+        self.assertEqual((st, "unsafe" in d["error"]), (400, True))
+        self.assertEqual(self.put("nope", b"not a zip")[0], 400)
+        self.assertFalse(os.path.exists(os.path.join(self.sites, "nope")))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "evil.html")))
+        st, _ = self.srv.call("DELETE", "/api/sites/alpha", headers={"X-Upload-Password": "wrong"})
+        self.assertEqual(st, 401)
+        self.assertTrue(os.path.isdir(os.path.join(self.sites, "alpha")))
+
+    def test_off_without_password_file(self):
+        srv = Server()  # its --upload-key does not exist
+        try:
+            self.assertEqual(srv.call("GET", "/api/data")[1]["uploads"], "off")
+            st, d = srv.call("PUT", "/api/sites/x/files", b"PK", headers={"Content-Type": "application/zip",
+                                                                       "X-Upload-Password": "x"})
+            self.assertEqual(st, 403)
+            self.assertIn("set-upload-password", d["error"])
+        finally:
+            srv.close()
+
+    def test_zip_details(self):
+        root = os.path.join(self.tmp, "zipsites")
+        os.makedirs(root)
+        path = os.path.join(self.tmp, "mac.zip")
+        with open(path, "wb") as f:
+            f.write(zip_of({"index.html": "x", "__MACOSX/._index.html": "junk", ".DS_Store": "junk"}))
+        self.assertEqual(deploy.deploy(root, "mac", path)[0], 1)
+        self.assertEqual(os.listdir(os.path.join(root, "mac")), ["index.html"])
+
+    def test_set_password_command(self):
+        key = os.path.join(self.tmp, "cli-key")
+        with mock.patch("sys.stdin", io.StringIO("long enough pw\n")), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--upload-key", key, "--sites", self.tmp, "set-upload-password"]), 0)
+        self.assertTrue(uploads.check_hash(open(key).read(), "long enough pw"))
+        self.assertEqual(os.stat(key).st_mode & 0o777, 0o640)
+        with mock.patch("sys.stdin", io.StringIO("short\n")), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["--upload-key", key, "set-upload-password"]), 1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--upload-key", key, "set-upload-password", "--off"]), 0)
+        self.assertFalse(os.path.exists(key))
+
+
 class TestServer(unittest.TestCase):
     """Each test gets a fresh server (and state) of its own."""
 
@@ -317,7 +426,7 @@ class TestServer(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(f"app.js?v={__version__}".encode(), body)
         for path in ("/_overview/app.js", "/_overview/style.css", "/_overview/icon.svg",
-                     "/_overview/status.html", "/_overview/status.js"):
+                     "/_overview/settings.html", "/_overview/settings.js", "/_overview/status.html"):
             self.assertEqual(self.srv.call("GET", path)[0], 200, path)
         for path in ("/_overview/../lan_overview/server.py", "/_overview/%2e%2e/README.md", "/_overview/x.py",
                      "/.new-gamma/index.html", "/alpha/../../config.json", "/nope/"):

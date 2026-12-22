@@ -2,63 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Server status</title>
-<script>
-  // the overview's theme, before the data arrives
-  try { const t = localStorage.getItem("lan-overview-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch { /* private mode */ }
-</script>
-<link rel="icon" type="image/svg+xml" href="/_overview/icon.svg">
-<link rel="stylesheet" href="/_overview/style.css">
-<script src="/_overview/status.js" defer></script>
+<title>Settings &amp; status</title>
+<!-- the server status is part of the settings page since 1.5.0; old links and bookmarks land there -->
+<meta http-equiv="refresh" content="0; url=/_overview/settings.html#server">
 </head>
-<body class="status">
-<main>
-<header>
-  <div>
-    <h1>Server status</h1>
-    <p class="sub" id="subtitle">Loading…</p>
-  </div>
-  <div class="row">
-    <a class="button" href="/">← Overview</a>
-    <button type="button" id="refresh">Refresh</button>
-  </div>
-</header>
-
-<section>
-  <h2>Server</h2>
-  <div class="facts" id="server"></div>
-</section>
-
-<section>
-  <h2>Pages</h2>
-  <div class="tablewrap"><table id="pages">
-    <thead><tr><th>Page</th><th>Address</th><th>Answers</th><th class="num">Size</th><th class="num">Files</th><th>Last change</th></tr></thead>
-    <tbody></tbody>
-  </table></div>
-  <p class="note">"Answers" is checked from this browser, through the web server, each time the page loads.</p>
-</section>
-
-<section>
-  <h2>Running services</h2>
-  <div class="tablewrap"><table id="services">
-    <thead><tr><th>Service</th><th>Description</th><th>Running for</th><th class="num">Memory</th><th class="num">Processes</th></tr></thead>
-    <tbody></tbody>
-  </table></div>
-  <p class="empty" id="no-services" hidden>The services cannot be read on this system.</p>
-</section>
-
-<section>
-  <h2>Open ports (TCP)</h2>
-  <div class="tablewrap"><table id="ports">
-    <thead><tr><th class="num">Port</th><th>Usually</th><th>Reachable from</th></tr></thead>
-    <tbody></tbody>
-  </table></div>
-  <p class="empty" id="no-ports" hidden>The ports cannot be read on this system.</p>
-</section>
-
-<footer id="footer"></footer>
-</main>
-<div id="toast" role="status" aria-live="polite"></div>
-</body>
+<body><p><a href="/_overview/settings.html#server">Settings &amp; status</a></p></body>
 </html>

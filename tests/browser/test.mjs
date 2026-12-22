@@ -1,8 +1,8 @@
 // Browser test of the overview page: starts the server with the test fixtures,
 // clicks through it in Chromium and fails on any wrong result or page error.
 import { chromium } from "playwright";
-import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { spawn, execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, existsSync, rmSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,8 +12,13 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const fix = join(root, "tests", "fixtures");
 const tmp = mkdtempSync(join(tmpdir(), "lan-overview-"));
 const ready = join(tmp, "port");
+// a copy of the test sites (uploads change them), an upload password and a zip to upload
+const sites = join(tmp, "sites"), key = join(tmp, "upload-password"), zip = join(tmp, "gamma.zip");
+cpSync(join(fix, "sites"), sites, { recursive: true });
+execFileSync("python3", ["-m", "lan_overview", "--upload-key", key, "set-upload-password"], { cwd: root, input: "browser test pw\n" });
+execFileSync("python3", ["-c", "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1], 'w'); z.writestr('dist/index.html', '<title>Gamma</title>'); z.close()", zip]);
 const server = spawn("python3", ["-m", "lan_overview", "--state", join(tmp, "state"), "--config", join(fix, "config.json"),
-  "--sites", join(fix, "sites"), "--port", "0", "--serve-sites", "--ready-file", ready], { cwd: root, stdio: "inherit" });
+  "--sites", sites, "--upload-key", key, "--port", "0", "--serve-sites", "--ready-file", ready], { cwd: root, stdio: "inherit" });
 for (let i = 0; i < 100 && !(existsSync(ready) && readFileSync(ready, "utf8")); i++) await new Promise((r) => setTimeout(r, 100));
 const URL = `http://127.0.0.1:${readFileSync(ready, "utf8")}/`;
 
@@ -41,24 +46,29 @@ try {
   assert.equal(await p.locator('#sites a.card:has(h3:text-is("Beta renamed")) .noicon svg').count(), 1, "chosen symbol");
   assert.equal(await p.locator(".tools:visible").count(), 0, "no edit buttons outside edit mode");
 
-  step = "settings: title, section name, hide a section";
+  step = "settings page: from the gear; title, section name, hide a section";
+  const saveSettings = async () => { await p.click("#settings-save"); await waitText("#toast", "Settings saved"); };
   await p.click("#gear");
+  await p.waitForURL(/\/_overview\/settings\.html$/);
+  await p.locator("#settings-form input[name=title]").waitFor();
+  await p.waitForFunction(() => document.querySelector("#settings-form input[name=title]").value !== "");
   await p.fill("#settings-form input[name=title]", "My home");
   await p.fill("#settings-form input[name=name-network]", "Devices");
   await p.uncheck("#settings-form input[name=show-mine]");
-  await p.click('#settings-form button[value=save]');
+  await saveSettings();
+  await p.click('a.button[href="/"]');
   await waitText("#title", "My home");
   assert.equal(await p.title(), "My home");
   assert.equal(await p.locator('section[data-section=network] .name').textContent(), "Devices");
   assert.ok(await p.locator('section[data-section=mine]').isHidden());
 
-  step = "edit mode: add a link with an automatic icon";
+  step = "edit mode: from the settings page; add a link with an automatic icon";
   await p.click("#gear");
+  await p.waitForFunction(() => document.querySelector("#settings-form input[name=title]").value !== "");
   await p.check("#settings-form input[name=show-mine]");
-  await p.click('#settings-form button[value=save]');
-  await p.click("#gear");
+  await saveSettings();
   await p.click("#edit-cards");
-  assert.ok(await p.locator("#editbar").isVisible());
+  await p.locator("#editbar").waitFor({ state: "visible" });
   await p.click('[data-add=mine]');
   await p.fill("#item-form input[name=title]", "Mein Drucker");
   await p.fill("#item-form input[name=url]", "127.0.0.1:9");
@@ -97,6 +107,7 @@ try {
 
   step = "everything kept after a reload, hidden site gone outside edit mode";
   await p.click("#done");
+  assert.ok(!p.url().includes("#edit"), "Done leaves edit mode for good");
   await p.reload();
   await waitText("#title", "My home");
   assert.deepEqual(await titles("network"), arranged);
@@ -113,18 +124,24 @@ try {
   cfg.settings.title = "Restored";
   const file = join(tmp, "backup.json");
   (await import("node:fs")).writeFileSync(file, JSON.stringify(cfg));
-  await p.click("#gear");
+  await p.goto(URL + "_overview/settings.html");
+  await p.waitForFunction(() => document.querySelector("#settings-form input[name=title]").value !== "");
   await p.setInputFiles("#config-file", file);
+  await waitText("#toast", "Settings loaded");
+  assert.equal(await p.inputValue("#settings-form input[name=title]"), "Restored");
+  await p.goto(URL);
   await waitText("#title", "Restored");
 
   step = "theme: dark, light and automatic";
   const bg = () => p.evaluate(() => getComputedStyle(document.body).backgroundColor);
   const setTheme = async (t) => {
-    await p.click("#gear");
+    await p.goto(URL + "_overview/settings.html");
+    await p.waitForFunction(() => document.querySelector("#settings-form input[name=title]").value !== "");
     await p.locator(`#settings-form .segmented label:has(input[value=${t}])`).click();
     assert.ok(await p.locator(`#settings-form input[name=theme][value=${t}]`).isChecked());
-    await p.click('#settings-form button[value=save]');
-    await p.waitForTimeout(300);
+    await saveSettings();
+    await p.goto(URL);
+    await waitText("#title", "Restored");
   };
   await p.emulateMedia({ colorScheme: "light" });
   await setTheme("dark");
@@ -140,19 +157,53 @@ try {
   await p.emulateMedia({ colorScheme: "light" });
   assert.equal(await bg(), "rgb(245, 244, 241)", "automatic follows the light device");
 
-  step = "status page: linked from the footer, pages answer";
+  step = "sites on the server: add, update and remove on the settings page";
+  await p.goto(URL + "_overview/settings.html");
+  await p.locator("#pages tbody tr").first().waitFor();
+  await p.click("#add-site");
+  await p.fill("#upload-form input[name=name]", "Gamma Site");
+  assert.equal(await p.inputValue("#upload-form input[name=name]"), "gamma-site", "name is made a valid address");
+  await p.setInputFiles("#upload-form input[name=file]", zip);
+  await p.fill("#upload-form input[name=password]", "wrong password");
+  await p.click("#upload-go");
+  await waitText("#upload-status", "wrong password");
+  await p.fill("#upload-form input[name=password]", "browser test pw");
+  await p.click("#upload-go");
+  await waitText("#toast", "added");
+  await waitText("#pages td", "Gamma");
+  assert.ok(existsSync(join(sites, "gamma-site", "index.html")), "unpacked from dist/");
+  await p.click('button[aria-label="New version of /gamma-site/"]');
+  assert.equal(await p.inputValue("#upload-form input[name=password]"), "browser test pw", "password kept for the tab");
+  await p.setInputFiles("#upload-form input[name=file]", zip);
+  await p.click("#upload-go");
+  await waitText("#toast", "updated");
+  await p.goto(URL);
+  await waitText("#sites h3", "Gamma");
+  assert.equal(await p.locator('#sites button[title^="New version"]').count(), 0, "no upload buttons on the overview");
+  await p.goto(URL + "_overview/settings.html");
+  await p.locator('button[aria-label="Remove /gamma-site/"]').click();
+  await p.click("#upload-go");
+  await waitText("#toast", "removed");
+  assert.equal(await p.locator('button[aria-label="Remove /gamma-site/"]').count(), 0);
+  assert.ok(!existsSync(join(sites, "gamma-site")));
+  await p.goto(URL);
+  await waitText("#title", "Restored");
+
+  step = "settings & status: linked from the footer, pages answer; the old status address forwards";
   await p.setViewportSize({ width: 1100, height: 900 });
-  await p.click('#footer a:text-is("Server status")');
-  await p.waitForURL(/\/_overview\/status\.html$/);
+  await p.click('#footer a:text-is("Settings & status")');
+  await p.waitForURL(/\/_overview\/settings\.html$/);
   await p.locator("#pages tbody tr").first().waitFor();
   assert.deepEqual(await p.locator("#pages tbody tr td:nth-child(2)").allTextContents(), ["/", "/alpha/", "/beta/", "/empty/"]);
   await p.locator("#pages .pill:not(:text('checking…'))").nth(3).waitFor();
   const answers = await p.locator("#pages tbody tr td:nth-child(3)").allTextContents();
   assert.ok(answers.slice(0, 3).every((a) => a.startsWith("OK")), `answers: ${answers}`);
   assert.equal(answers[3], "error 404", "a folder without index.html does not answer");
-  assert.ok(await p.locator("#server .fact").count() >= 2);
+  assert.ok(await p.locator("#facts .fact").count() >= 2);
   await p.screenshot({ path: join(tmp, "..", "lan-overview-status.png"), fullPage: true });
-  await p.goBack();
+  await p.goto(URL + "_overview/status.html");
+  await p.waitForURL(/\/_overview\/settings\.html#server$/);
+  await p.goto(URL);
   await waitText("#title", "Restored");
 
   step = "phones: no descriptions";

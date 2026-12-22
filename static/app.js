@@ -1,4 +1,4 @@
-// LAN overview: renders /api/data, and edits it in place (gear → settings, edit mode for the cards).
+// LAN overview: renders /api/data and edits the cards in place (edit mode). Settings: settings.html.
 "use strict";
 
 const SECTIONS = ["sites", "network", "mine"];
@@ -128,6 +128,7 @@ function card(item, kind, section) {
   };
   tools.append(btn("Edit", "✎", () => openItem(kind, item, section)));
   if (kind === "link") tools.append(btn("Remove", "×", () => removeLink(item)));
+
   const mv = el("span", "mv");
   mv.append(btn("Move earlier", "‹", (b) => move(a, -1, section, b)), btn("Move later", "›", (b) => move(a, 1, section, b)));
   a.append(tools, mv);
@@ -164,8 +165,8 @@ function render() {
     box.replaceChildren(...cards);
     section.querySelector(".empty").hidden = cards.length > 0;
   }
-  const status = el("a", "", "Server status");
-  status.href = "/_overview/status.html";
+  const status = el("a", "", "Settings & status");
+  status.href = "/_overview/settings.html";
   $("footer").replaceChildren(`${data.host} · lan-overview ${data.version} · `, status);
   for (const c of document.querySelectorAll("a.card")) c.draggable = editing;
   updateArrows();
@@ -195,7 +196,10 @@ function setEditing(on) {
   $("editbar").hidden = !on;
   render();
 }
-$("done").addEventListener("click", () => setEditing(false));
+$("done").addEventListener("click", () => {
+  if (wantEdit()) history.replaceState(null, "", location.pathname);
+  setEditing(false);
+});
 // while editing, a click must not open the page
 document.addEventListener("click", (e) => {
   if (editing && e.target.closest("a.card") && !e.target.closest("button")) e.preventDefault();
@@ -365,71 +369,9 @@ itemForm.addEventListener("submit", async (e) => {
 for (const b of document.querySelectorAll("[data-add]"))
   b.addEventListener("click", () => openItem("link", null, b.dataset.add));
 
-// ---------------------------------------------------------------- settings dialog
-const setDlg = $("settings"), setForm = $("settings-form"), fs = setForm.elements;
-for (const sec of SECTIONS) {
-  const row = el("div", "secrow");
-  const name = el("label", "", sec === "sites" ? "Sites found on this server" : sec === "network" ? "Pages in the network" : "Links");
-  const input = el("input");
-  input.name = `name-${sec}`;
-  input.maxLength = 60;
-  name.append(input);
-  const show = el("label", "check");
-  const box = el("input");
-  box.type = "checkbox";
-  box.name = `show-${sec}`;
-  show.append(box, " Show");
-  row.append(name, show);
-  $("section-settings").append(row);
-}
+// ---------------------------------------------------------------- start
+// /#edit (the "Edit cards" button of the settings page) opens the page in edit mode
+const wantEdit = () => location.hash === "#edit";
+window.addEventListener("hashchange", () => { if (data) setEditing(wantEdit()); });
 
-$("gear").addEventListener("click", () => {
-  const s = data.settings;
-  fs.title.value = s.title;
-  fs.subtitle.value = s.subtitle;
-  fs.theme.value = s.theme || "auto";
-  for (const sec of SECTIONS) {
-    fs[`name-${sec}`].value = s.sections[sec].name;
-    fs[`show-${sec}`].checked = !s.sections[sec].hidden;
-  }
-  $("about").textContent = `lan-overview ${data.version} on ${data.host}`;
-  setDlg.showModal();
-});
-
-setForm.addEventListener("submit", async (e) => {
-  if (!e.submitter || e.submitter.value !== "save") return;
-  e.preventDefault();
-  const settings = { title: fs.title.value.trim(), subtitle: fs.subtitle.value.trim(), theme: fs.theme.value, sections: {} };
-  for (const sec of SECTIONS)
-    settings.sections[sec] = { name: fs[`name-${sec}`].value.trim(), hidden: !fs[`show-${sec}`].checked };
-  try {
-    await api("PUT", "/api/settings", settings);
-    setDlg.close();
-    await reload();
-    say("Settings saved for every device.");
-  } catch (err) {
-    say(`Could not save the settings: ${err.message}`, true);
-  }
-});
-
-$("edit-cards").addEventListener("click", () => { setDlg.close(); setEditing(true); });
-
-$("load-config").addEventListener("click", () => $("config-file").click());
-$("config-file").addEventListener("change", async (e) => {
-  const file = e.target.files[0];
-  e.target.value = "";
-  if (!file) return;
-  let doc;
-  try { doc = JSON.parse(await file.text()); } catch { say("That file is not a settings file (JSON).", true); return; }
-  if (!confirm(`Replace all settings, sites and links by "${file.name}"? This changes the page for everyone.`)) return;
-  try {
-    await api("PUT", "/api/config", doc);
-    setDlg.close();
-    await reload();
-    say("Settings loaded. Icons are fetched again in the background.");
-  } catch (err) {
-    say(`Could not load the settings: ${err.message}`, true);
-  }
-});
-
-reload();
+reload().then(() => { if (wantEdit()) setEditing(true); });

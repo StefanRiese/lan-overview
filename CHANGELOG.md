@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-22
+
+### Added
+- **Settings & status** (`/_overview/settings.html`): one page for the page settings, the sites on
+  the server, the server's status (system, services, ports) and the backup. The overview's gear
+  and footer lead there; `/_overview/status.html` forwards to it. Edit cards opens the overview
+  in edit mode (`/#edit`).
+- Sites can be added, updated and removed on the settings page (Sites on this server: + Add site,
+  ⇪ Update and × on a site's row) by uploading a zip of the built site, with a progress bar. Protected by an
+  upload password, which is off until `lan-overview set-upload-password` sets one on the server.
+  New `PUT /api/sites/<name>/files`, `DELETE /api/sites/<name>`, `POST /api/uploads/check`.
+- `deploy` also takes zip archives, and an archive of the site's folder (`dist/index.html`) as well.
+
+### Changed
+- The settings dialog and the status page are replaced by the settings page.
+- The service runs as the system user `lan-overview` instead of a dynamic user, and may write
+  `/var/www/sites`. The package creates the user and moves the state from
+  `/var/lib/private/lan-overview` to `/var/lib/lan-overview`.
+- `nginx-example.conf`: `location ^~ /api/sites/` lets uploads up to 300 MB through. Existing
+  installs: add it to the nginx site to use uploads.
+
 ## [1.4.0] - 2026-12-22
 
 ### Added

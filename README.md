@@ -18,19 +18,23 @@ passes the overview, its files and its API on to lan-overview. lan-overview adds
 - **Other pages in the network:** links to the web UIs in the LAN (router, NAS, smart home, …).
 - **My links:** links anyone in the LAN adds.
 
-**The server status** (`/_overview/status.html`, linked in the overview's footer) shows what the
-server runs: system, uptime, load, memory and disks; every site folder with its size and last
-change, and whether it answers; the running systemd services; and the open TCP ports. It updates
-itself every 30 seconds.
+**Settings & status** (`/_overview/settings.html`, the overview's gear) holds everything about
+the server on one page:
 
-Everything on the overview is set on the page itself and stored on the server, so every device
-sees the same page:
+- **Page:** title and subtitle, the theme (automatic, light or dark), the names of the sections
+  and whether each is shown.
+- **Sites on this server:** every site folder with its size, files and last change, and whether it
+  answers; add a site, upload a new version or remove one (with the upload password, see
+  [From the settings page](#from-the-settings-page)).
+- **Server, running services, open ports:** system, uptime, load, memory and disks, the running
+  systemd services and the open TCP ports, updated every 30 seconds.
+- **Backup:** all settings and links as one file to download, or to load.
 
-- The **gear** opens the settings: page title and subtitle, the theme (automatic, light or dark),
-  the names of the sections, and whether each section is shown. You can also download all settings as one file or load such a file.
-- **Edit cards** (in the settings) lets you add, change, remove and arrange cards. Drag them with
-  the mouse, or use ‹ › on phones. Found sites can get another title, description or icon, or be
-  hidden.
+Everything is stored on the server, so every device sees the same pages:
+
+- **Edit cards** (a button on the settings page, or `/#edit`) lets you add, change, remove and
+  arrange the overview's cards. Drag them with the mouse, or use ‹ › on phones. Found sites can
+  get another title, description or icon, or be hidden.
 - **Icons:** *Automatic* uses the linked page's own icon, which the server fetches when the link
   is saved. If there is none, a symbol matching the name is used ("Drucker", "OctoPrint" → printer,
   "Plex" → TV, …), else the first letter. A symbol or the letter can also be chosen.
@@ -89,6 +93,26 @@ tar -C dist -cz . | ssh root@server lan-overview deploy shop -
 tar -C dist -cz . | ssh root@proxmox pct exec 107 -- lan-overview deploy shop -
 ```
 
+### From the settings page
+
+Sites can also be added, updated and removed on the settings page, protected by an upload password.
+This is off until you set one on the server, as root:
+
+```sh
+lan-overview set-upload-password          # asks for it; at least 8 characters
+lan-overview set-upload-password --off    # uploads off again
+```
+
+This stores a salted hash in `/etc/lan-overview/upload-password` and hands the site folder to the
+service's user, which needs to write there. Then, under **Sites on this server** on the settings
+page: **+ Add site**, and **⇪ Update** (new version) or **×** (remove) on a site's row. Upload the built site as a
+zip: `index.html` at the top, or one folder with `index.html` in it (as when you zip `dist/`).
+The page remembers the password until the tab is closed. Uploads go through the same checks and
+the same swap as `deploy`; they are limited to 300 MB (`--max-upload`).
+
+nginx must let big uploads through to the overview: see `location ^~ /api/sites/` in
+`nginx-example.conf` (installs from before 1.5.0: add that block to your site and reload nginx).
+
 ## Configuration
 
 All your own information lives on your server, never in this repository:
@@ -142,9 +166,9 @@ lan-overview check my-config.json         # check a file
 systemctl stop lan-overview && lan-overview import backup.json && systemctl start lan-overview
 ```
 
-The service runs with a dynamic user, so its state is in `/var/lib/private/lan-overview/`.
-`/var/lib/lan-overview` links there. Pass `--state /var/lib/private/lan-overview` to `export`
-and `import`, or use the page's settings download and load.
+The service runs as the system user `lan-overview`; its state is in `/var/lib/lan-overview/`.
+(Up to 1.4.0 it was a dynamic user with the state in `/var/lib/private/lan-overview/`; the 1.5.0
+package moves it.)
 
 ## HTTP API
 
@@ -158,6 +182,9 @@ origin.
 | `PUT /api/sites/<name>` | override a site: `{title, desc, icon, hidden}` |
 | `POST /api/links` | add a link: `{section, title, url, desc, icon}` (fetches the page's icon) |
 | `PUT /api/links/<id>`, `DELETE /api/links/<id>` | change or remove a link |
+| `PUT /api/sites/<name>/files` | add or replace a site: a zip archive (`Content-Type: application/zip`), password in `X-Upload-Password` |
+| `DELETE /api/sites/<name>` | remove a site (password in `X-Upload-Password`) |
+| `POST /api/uploads/check` | `204` if the password in `X-Upload-Password` is right |
 | `PUT /api/order` | `{section, keys}`: the order of one section |
 | `GET /api/icon/<id>` | a link's fetched icon |
 | `GET /api/config`, `PUT /api/config` | download or replace the whole config |
@@ -275,8 +302,14 @@ an alert should trigger on both: `binary_sensor.webserver_problem` turning `on` 
   site names.
 - **Icons:** fetched icons are only stored if they are images. They are served with a sandboxing
   Content-Security-Policy, so an SVG cannot run scripts.
-- **Service sandbox:** the systemd service runs with a dynamic unprivileged user and a strict
-  sandbox. It can write only its state directory.
+- **Sites from the page:** only with the upload password (off until one is set). It is checked
+  slowly (PBKDF2) and each wrong guess adds a pause. Archives cannot write outside the new site;
+  links, hidden files and oversized archives are refused or left out. Note that a site runs on
+  the same address as the overview, so whoever may upload a site could also change the overview
+  with it: give the password only to people who may change both.
+- **Service sandbox:** the systemd service runs as its own unprivileged user in a strict
+  sandbox. It can write its state directory and the site folder (`/var/www/sites`), and the
+  site folder only after `set-upload-password` handed it over.
 
 ## Development
 

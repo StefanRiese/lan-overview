@@ -2,6 +2,7 @@
 set -e
 if [ "$1" = purge ]; then
     rm -rf /var/lib/private/lan-overview /var/lib/lan-overview
+    rm -f /etc/lan-overview/upload-password
 fi
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true

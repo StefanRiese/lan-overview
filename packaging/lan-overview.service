@@ -7,15 +7,19 @@ Wants=network-online.target
 [Service]
 EnvironmentFile=-/etc/default/lan-overview
 ExecStart=/usr/bin/lan-overview $LAN_OVERVIEW_OPTS
-DynamicUser=yes
+User=lan-overview
+Group=lan-overview
 StateDirectory=lan-overview
 StateDirectoryMode=0755
 Restart=on-failure
 RestartSec=3
 
-# sandbox: reads the site folders and /etc/lan-overview, writes only its state directory
+# sandbox: reads the site folders and /etc/lan-overview, writes its state directory and, when
+# uploads are on (lan-overview set-upload-password), the site folder. Another site folder
+# (--sites): add it with a drop-in, systemctl edit lan-overview: ReadWritePaths=/that/folder
 NoNewPrivileges=yes
 ProtectSystem=strict
+ReadWritePaths=-/var/www/sites
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
@@ -27,7 +31,7 @@ RestrictNamespaces=yes
 LockPersonality=yes
 CapabilityBoundingSet=
 SystemCallArchitectures=native
-MemoryMax=96M
+MemoryMax=128M
 
 [Install]
 WantedBy=multi-user.target

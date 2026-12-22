@@ -154,3 +154,31 @@ td a:hover { text-decoration: underline; }
 :root[data-theme="dark"] .pill.ok { color: #5fd47a; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pill.ok { color: #5fd47a; } }
 .status .note { margin-top: 8px; }
+
+/* uploads */
+.prefix { color: var(--muted); font-family: ui-monospace, monospace; }
+#upload-form .iconrow input { font-family: ui-monospace, monospace; }
+#upload-form.remove .up-name, #upload-form.remove .up-file, #upload-form.update .up-name { display: none; }
+#upload-progress { width: 100%; accent-color: var(--accent); }
+.tools button.danger:hover { color: var(--bad); }
+section h2 .add[hidden] { display: none !important; }
+button.primary.danger { background: var(--bad); border-color: var(--bad); }
+.editing a.card:has(.tools button:nth-child(3)) > div { padding-right: 100px; }
+
+/* settings & status page */
+a.iconbtn { display: inline-block; }
+.jump { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: -16px 0 8px; font-size: 0.85rem; }
+.jump a { color: var(--muted); text-decoration: none; }
+.jump a:hover { color: var(--accent); }
+.status section { scroll-margin-top: 16px; }
+.panel { display: grid; gap: 12px; padding: 16px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.field { display: grid; gap: 6px; }
+#section-settings { max-width: 560px; }
+button.small { font-size: 0.78rem; padding: 3px 9px; }
+button.small.danger:hover { color: var(--bad); border-color: var(--bad); }
+td.actions { text-align: right; width: 1%; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+section h2 .add { font-size: 0.75rem; padding: 3px 9px; text-transform: none; letter-spacing: 0; }
+.status section h2 .add:not([hidden]) { display: inline-block; }
+td.actions .row { flex-wrap: nowrap; justify-content: flex-end; gap: 6px; }

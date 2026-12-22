@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings &amp; status</title>
+<script>
+  // the overview's theme, before the data arrives
+  try { const t = localStorage.getItem("lan-overview-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch { /* private mode */ }
+</script>
+<link rel="icon" type="image/svg+xml" href="/_overview/icon.svg">
+<link rel="stylesheet" href="/_overview/style.css">
+<script src="/_overview/settings.js" defer></script>
+</head>
+<body class="status">
+<main>
+<header>
+  <div>
+    <h1>Settings &amp; status</h1>
+    <p class="sub" id="subtitle">Loading…</p>
+  </div>
+  <div class="row">
+    <a class="button" href="/">← Overview</a>
+    <button type="button" id="refresh">Refresh</button>
+  </div>
+</header>
+<nav class="jump" aria-label="Sections">
+  <a href="#page">Page</a> <a href="#sites">Sites</a> <a href="#server">Server</a>
+  <a href="#services">Services</a> <a href="#ports">Ports</a> <a href="#backup">Backup</a>
+</nav>
+
+<section id="page">
+  <h2>Page</h2>
+  <form id="settings-form" class="panel">
+    <div class="cols">
+      <label>Title <input name="title" maxlength="80" required></label>
+      <label>Subtitle <input name="subtitle" maxlength="200"></label>
+    </div>
+    <div class="field">
+      <span class="note">Theme</span>
+      <div class="segmented" role="radiogroup" aria-label="Theme">
+        <label><input type="radio" name="theme" value="auto"><span>Automatic</span></label>
+        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+      </div>
+      <span class="note">Automatic follows each device's light or dark mode.</span>
+    </div>
+    <div id="section-settings" class="field"><span class="note">Sections</span></div>
+    <div class="row">
+      <button class="primary" id="settings-save">Save</button>
+      <a class="button" href="/#edit" id="edit-cards">Edit cards on the overview…</a>
+    </div>
+    <p class="note">Edit cards: add, change, remove and arrange the cards of all sections; found sites can get another title, description or icon, or be hidden.</p>
+  </form>
+</section>
+
+<section id="sites">
+  <h2>Sites on this server <button type="button" class="add" id="add-site" hidden>+ Add site</button></h2>
+  <div class="tablewrap"><table id="pages">
+    <thead><tr><th>Page</th><th>Address</th><th>Answers</th><th class="num">Size</th><th class="num">Files</th><th>Last change</th><th class="actions"><span class="sr">Actions</span></th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <p class="note">"Answers" is checked from this browser, through the web server, each time the page loads.</p>
+  <p class="note" id="uploads-note"></p>
+</section>
+
+<section id="server">
+  <h2>Server</h2>
+  <div class="facts" id="facts"></div>
+</section>
+
+<section id="services">
+  <h2>Running services</h2>
+  <div class="tablewrap"><table id="services-table">
+    <thead><tr><th>Service</th><th>Description</th><th>Running for</th><th class="num">Memory</th><th class="num">Processes</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <p class="empty" id="no-services" hidden>The services cannot be read on this system.</p>
+</section>
+
+<section id="ports">
+  <h2>Open ports (TCP)</h2>
+  <div class="tablewrap"><table id="ports-table">
+    <thead><tr><th class="num">Port</th><th>Usually</th><th>Reachable from</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <p class="empty" id="no-ports" hidden>The ports cannot be read on this system.</p>
+</section>
+
+<section id="backup">
+  <h2>Backup</h2>
+  <div class="panel">
+    <p class="note">All settings, site changes and links as one file. Loading a file replaces everything. The sites' files are not in it.</p>
+    <div class="row">
+      <a class="button" href="/api/config" download="lan-overview-config.json">Download settings</a>
+      <button type="button" id="load-config">Load settings…</button>
+      <input type="file" id="config-file" accept="application/json,.json" hidden>
+    </div>
+  </div>
+</section>
+
+<footer id="footer"></footer>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- add, update or remove a site on the server -->
+<dialog id="upload" aria-labelledby="upload-h">
+  <form method="dialog" id="upload-form">
+    <h2 id="upload-h">Add site</h2>
+    <label class="up-name">Address <span class="iconrow"><span class="prefix">/</span><input name="name" maxlength="60" pattern="[a-z0-9][a-z0-9\-]*" placeholder="my-site" autocomplete="off" spellcheck="false"><span class="prefix">/</span></span></label>
+    <p class="note up-name">Small letters, digits and -. An existing site with this address is replaced.</p>
+    <label class="up-file">Built site as a zip archive <input type="file" name="file" accept=".zip,application/zip"></label>
+    <p class="note up-file">The zip holds index.html at the top, or one folder with index.html in it (as when you zip the dist folder).</p>
+    <label>Upload password <input type="password" name="password" autocomplete="current-password"></label>
+    <progress id="upload-progress" max="1" value="0" hidden></progress>
+    <p class="note" id="upload-status" role="status"></p>
+    <div class="row">
+      <button value="go" class="primary" id="upload-go">Upload</button>
+      <button value="cancel" formnovalidate>Cancel</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

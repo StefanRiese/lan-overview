@@ -1,7 +1,7 @@
 """HTTP server of the overview page, and the command line.
 
 Behind nginx, which serves the sites themselves and passes /, /_overview/ and
-/api/ here. /_overview/status.html with /api/status shows what the server runs.
+/api/ here. /_overview/settings.html holds the settings, the sites and the server's status.
 Changes are only accepted from the overview page itself: JSON content type (a
 foreign page cannot send that without a CORS preflight, which is never allowed)
 and no cross-site Sec-Fetch-Site / Origin.
@@ -12,6 +12,7 @@ import json
 import mimetypes
 import os
 import re
+import secrets
 import socket
 import sys
 import threading
@@ -23,6 +24,7 @@ from .deploy import DeployError, deploy, remove
 from .pages import SITE_NAME, scan_sites
 from .status import collect as collect_status
 from .status import health
+from .uploads import DEFAULT_KEY, Gate, write_key
 from .store import Invalid, Store, clean_config, clean_link, clean_order, clean_settings, clean_site
 
 MAX_BODY = 256 * 1024
@@ -30,6 +32,8 @@ STATIC_FILE = re.compile(r"[a-z0-9][a-z0-9.-]*\.(html|js|css|svg|png|ico)")
 LINK_PATH = re.compile(r"/api/links/([0-9a-f]{12})")
 ICON_PATH = re.compile(r"/api/icon/([0-9a-f]{12})")
 SITE_PATH = re.compile(r"/api/sites/([a-z0-9][a-z0-9-]*)")
+FILES_PATH = re.compile(r"/api/sites/([a-z0-9][a-z0-9-]*)/files")
+DEPLOY_LOCK = threading.Lock()  # one upload or removal at a time
 TYPES = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".ico": "image/x-icon",
          ".html": "text/html", ".png": "image/png", ".json": "application/json", ".wasm": "application/wasm"}
 # a picture from another site, or a stored icon: never run scripts from it on this origin
@@ -60,6 +64,13 @@ class Handler(BaseHTTPRequestHandler):
     sys_version = ""
     cfg = None    # argparse namespace, set by serve()
     store = None  # Store
+    gate = None   # uploads.Gate
+
+    def handle(self):
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the browser left the page before the answer: nothing to report
 
     # -- replies
     def send(self, status, body=b"", ctype=None, headers=()):
@@ -131,6 +142,77 @@ class Handler(BaseHTTPRequestHandler):
         status, result = apply(value)
         self.reply(status, result)
 
+    # -- uploads
+    def uploads_state(self):
+        if not self.gate.enabled():
+            return "off"
+        return "on" if os.access(self.cfg.sites, os.W_OK) else "no-access"
+
+    def upload_allowed(self):
+        """Same site, uploads on, and the right password in X-Upload-Password; replies if not."""
+        if not self.same_site():
+            self.reply(403, {"error": "only from the overview page"})
+            return False
+        state = self.uploads_state()
+        if state == "off":
+            self.reply(403, {"error": "uploads are off: run lan-overview set-upload-password on the server"})
+            return False
+        if state == "no-access":
+            self.reply(403, {"error": "the service may not write the site folder: "
+                                      "run lan-overview set-upload-password on the server"})
+            return False
+        if not self.gate.check(self.headers.get("X-Upload-Password", "")):
+            self.reply(401, {"error": "wrong password"})
+            return False
+        return True
+
+    def upload_site(self, name):
+        if not self.upload_allowed():
+            return
+        if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/zip":
+            return self.reply(415, {"error": "send a zip archive"})
+        size = int(self.headers.get("Content-Length") or 0)
+        if size <= 0:
+            return self.reply(411, {"error": "empty upload"})
+        if size > self.cfg.max_upload * 1024 * 1024:
+            return self.reply(413, {"error": f"larger than {self.cfg.max_upload} MB"})
+        tmp = os.path.join(self.cfg.sites, f".upload-{name}-{secrets.token_hex(4)}.zip")
+        try:
+            with open(tmp, "wb") as f:
+                left = size
+                while left > 0:
+                    chunk = self.rfile.read(min(left, 1024 * 1024))
+                    if not chunk:
+                        return self.reply(400, {"error": "the upload broke off"})
+                    f.write(chunk)
+                    left -= len(chunk)
+            with DEPLOY_LOCK:
+                files, total, replaced = deploy(self.cfg.sites, name, tmp)
+        except DeployError as e:
+            return self.reply(400, {"error": str(e)})
+        except OSError as e:
+            return self.reply(500, {"error": f"could not write the site: {e.strerror}"})
+        finally:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        print(f"site /{name}/ {'updated' if replaced else 'added'} from the page: {files} files", flush=True)
+        self.reply(200, {"name": name, "files": files, "size": total, "replaced": replaced})
+
+    def remove_site(self, name):
+        if not self.upload_allowed():
+            return
+        try:
+            with DEPLOY_LOCK:
+                remove(self.cfg.sites, name)
+        except DeployError as e:
+            return self.reply(404, {"error": str(e)})
+        except OSError as e:
+            return self.reply(500, {"error": f"could not remove the site: {e.strerror}"})
+        print(f"site /{name}/ removed from the page", flush=True)
+        self.reply(204)
+
     # -- routes
     def do_HEAD(self):
         self.do_GET()
@@ -150,7 +232,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {
                 "version": __version__, "host": socket.gethostname(),
                 "settings": doc["settings"], "sites": merged_sites(cfg.sites, doc["sites"]),
-                "links": doc["links"], "order": doc["order"],
+                "links": doc["links"], "order": doc["order"], "uploads": self.uploads_state(),
             })
         if path == "/api/status":
             return self.reply(200, collect_status(cfg.sites, self.store.read()["sites"], self.server.server_address[1]))
@@ -189,8 +271,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_file(full)
 
     def do_POST(self):
-        if urlsplit(self.path).path == "/api/links":
+        path = urlsplit(self.path).path
+        if path == "/api/links":
             return self.change(clean_link, self.store.add_link)
+        if path == "/api/uploads/check":
+            if self.upload_allowed():
+                self.reply(204)
+            return
         self.reply(404, {"error": "not found"})
 
     def do_PUT(self):
@@ -206,6 +293,9 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=s.fetch_missing_icons, daemon=True).start()
                 return 204, None
             return self.change(clean_config, load)
+        m = FILES_PATH.fullmatch(path)
+        if m:
+            return self.upload_site(m.group(1))
         m = SITE_PATH.fullmatch(path)
         if m:
             return self.change(clean_site, lambda v: s.set_site(m.group(1), v))
@@ -215,7 +305,11 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error": "not found"})
 
     def do_DELETE(self):
-        m = LINK_PATH.fullmatch(urlsplit(self.path).path)
+        path = urlsplit(self.path).path
+        m = SITE_PATH.fullmatch(path)
+        if m:
+            return self.remove_site(m.group(1))
+        m = LINK_PATH.fullmatch(path)
         if not m:
             return self.reply(404, {"error": "not found"})
         if not self.same_site():
@@ -228,15 +322,58 @@ class Handler(BaseHTTPRequestHandler):
             print(f"{self.command} {self.path} -> {args[1] if len(args) > 1 else ''}", flush=True)
 
 
+def set_upload_password(args):
+    import getpass
+    import grp
+    import pwd
+
+    if args.off:
+        try:
+            os.remove(args.upload_key)
+        except FileNotFoundError:
+            pass
+        print("uploads from the page are off")
+        return 0
+    if sys.stdin.isatty():
+        password = getpass.getpass("Upload password: ")
+        if password != getpass.getpass("Again: "):
+            print("the two did not match", file=sys.stderr)
+            return 1
+    else:
+        password = sys.stdin.readline().rstrip("\n")
+    if len(password) < 8:
+        print("use at least 8 characters", file=sys.stderr)
+        return 1
+    try:
+        user = pwd.getpwnam("lan-overview")
+        group = grp.getgrnam("lan-overview").gr_gid
+    except KeyError:
+        user = group = None
+    try:
+        write_key(args.upload_key, password, group if os.geteuid() == 0 else None)
+    except OSError as e:
+        print(f"could not write {args.upload_key}: {e}", file=sys.stderr)
+        return 1
+    if user and os.geteuid() == 0 and os.path.isdir(args.sites):
+        # the service replaces sites: it must own the site folder and the sites in it
+        for top, _dirs, names in os.walk(args.sites):
+            os.chown(top, user.pw_uid, group)
+            for n in names:
+                os.chown(os.path.join(top, n), user.pw_uid, group, follow_symlinks=False)
+        print(f"{args.sites} now belongs to lan-overview")
+    print("uploads from the page are on (edit mode: Add site, and Update or Remove on a site's card)")
+    return 0
+
+
 def make_store(cfg):
     return Store(cfg.state, cfg.config, os.path.join(os.path.dirname(cfg.config), "icons"))
 
 
 def serve(cfg):
-    Handler.cfg = cfg
-    Handler.store = make_store(cfg)
-    threading.Thread(target=Handler.store.fetch_missing_icons, daemon=True).start()
-    server = ThreadingHTTPServer((cfg.listen, cfg.port), Handler)
+    # a handler class of its own, so that two servers in one process (tests) do not share settings
+    handler = type("Handler", (Handler,), {"cfg": cfg, "store": make_store(cfg), "gate": Gate(cfg.upload_key)})
+    threading.Thread(target=handler.store.fetch_missing_icons, daemon=True).start()
+    server = ThreadingHTTPServer((cfg.listen, cfg.port), handler)
     print(f"lan-overview {__version__} on http://{cfg.listen}:{server.server_port}/", flush=True)
     if cfg.ready_file:  # tests: tell which port was picked
         with open(cfg.ready_file, "w") as f:
@@ -258,6 +395,9 @@ def main(argv=None):
                    help="where /api/health asks the web server for the pages (default: http://127.0.0.1)")
     p.add_argument("--watch", default="nginx",
                    help="services that must run, comma-separated, for /api/health (default: %(default)s)")
+    p.add_argument("--upload-key", default=DEFAULT_KEY,
+                   help="the upload password's hash (default: %(default)s); uploads are off without it")
+    p.add_argument("--max-upload", type=int, default=300, help="largest upload in MB (default: %(default)s)")
     p.add_argument("--static", default=default_static(), help=argparse.SUPPRESS)
     p.add_argument("--serve-sites", action="store_true", help="also serve the sites (development)")
     p.add_argument("--ready-file", help=argparse.SUPPRESS)
@@ -272,10 +412,16 @@ def main(argv=None):
     dep.add_argument("name", help="the site's address: /<name>/")
     dep.add_argument("source", help="folder with index.html at the top, a .tar(.gz), or -")
     sub.add_parser("remove", help="take a site off the server").add_argument("name")
+    pw = sub.add_parser("set-upload-password", help="turn on uploads from the page (as root), or --off",
+                        description="Stores the password for adding, updating and removing sites on the "
+                                    "overview page, and lets the service write the site folder.")
+    pw.add_argument("--off", action="store_true", help="turn uploads off again")
     args = p.parse_args(argv)
 
     if args.command is None:
         return serve(args)
+    if args.command == "set-upload-password":
+        return set_upload_password(args)
     if args.command in ("deploy", "remove"):
         try:
             if args.command == "remove":
@@ -302,5 +448,11 @@ def main(argv=None):
         print(f"{args.file}: ok ({len(doc['links'])} links, {len(doc['sites'])} site settings)")
         return 0
     make_store(args).replace(doc, os.path.join(os.path.dirname(os.path.abspath(args.file)), "icons"))
+    if hasattr(os, "geteuid") and os.geteuid() == 0:  # the service's user must keep writing its state
+        st = os.stat(args.state)
+        for top, _dirs, names in os.walk(args.state):
+            os.chown(top, st.st_uid, st.st_gid)
+            for n in names:
+                os.chown(os.path.join(top, n), st.st_uid, st.st_gid)
     print(f"imported {len(doc['links'])} links; icons not in the file are fetched on the next start")
     return 0
