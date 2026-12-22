@@ -2,6 +2,10 @@
   "name": "lan-overview-browser-test",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node test.mjs" },
-  "devDependencies": { "playwright": "1.49.1" }
+  "scripts": {
+    "test": "node test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
 }
