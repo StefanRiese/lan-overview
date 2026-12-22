@@ -326,3 +326,7 @@ CI runs lint, the tests on Python 3.11 and 3.13, the browser test, and installs 
 in a Debian 13 container. Releases: set the version in `lan_overview/__init__.py`, and rename
 `[Unreleased]` in `CHANGELOG.md` to `[x.y.z] - date`. Then push a tag `vx.y.z`. The release
 workflow builds the `.deb` and publishes it with that changelog section.
+
+## License
+
+[MIT](LICENSE)
