@@ -137,6 +137,108 @@ origin.
 | `GET /api/icon/<id>` | a link's fetched icon |
 | `GET /api/config`, `PUT /api/config` | download or replace the whole config |
 | `GET /api/status` | the status page's data: server, site folders, running services, open ports |
+| `GET /api/health` | a flat summary for monitoring, with one overall state (see [Home Assistant](#home-assistant)) |
+
+## Home Assistant
+
+`GET /api/health` is made for polling, for example from Home Assistant's
+[RESTful integration](https://www.home-assistant.io/integrations/rest/): one request, flat values,
+and one overall state. On each request the server asks the web server for the overview and every
+site (a `HEAD` request to `http://127.0.0.1/<name>/`), so `ok` means the pages really answer.
+
+```json
+{
+ "ok": true, "problems": [],
+ "host": "webserver", "version": "1.3.0", "time": "2026-12-22T09:00:00+01:00",
+ "booted": "2026-12-21T19:02:11+01:00", "uptime": 50269,
+ "load_1m": 0.02, "load_5m": 0.03, "load_15m": 0.0,
+ "memory_used_percent": 9.4, "disk_used_percent": 22.1, "disk_free": 3121152000,
+ "web_server_ok": true, "overview_ms": 4,
+ "overview": {"ok": true, "status": 200, "ms": 4, "path": "/"},
+ "sites_total": 3, "sites_ok": 3,
+ "sites": {"skadis": {"ok": true, "status": 200, "ms": 3, "path": "/skadis/", "title": "Skadis Generator", "size": 25165824,
+                      "files": 14, "changed": "2026-12-21T13:54:02+01:00", "hidden": false}},
+ "services_running": 10, "services": {"nginx": true},
+ "ports": [80]
+}
+```
+
+- **`ok`** is false when the overview or a site does not answer (an error or no answer), or a
+  watched service is not running. **`problems`** says what, one line each.
+- **`services`**: the watched services, `true` if running. Set them with `--watch`
+  (default `nginx`), e.g. `--watch nginx,lan-overview` in `/etc/default/lan-overview`.
+- **`--web-url`**: where the pages are asked for (default `http://127.0.0.1`). nginx must answer
+  there, which the example config does.
+- **`ports`**: TCP ports open to the network (not only to the server itself).
+- Folders without an `index.html` are not sites and are not checked.
+
+In Home Assistant (`configuration.yaml`; use the server's address or name):
+
+```yaml
+rest:
+  - resource: http://192.168.1.19/api/health
+    scan_interval: 60
+    timeout: 20
+    binary_sensor:
+      - name: Webserver problem
+        unique_id: webserver_problem
+        device_class: problem
+        value_template: "{{ not value_json.ok }}"
+      - name: Webserver nginx
+        unique_id: webserver_nginx
+        device_class: running
+        value_template: "{{ value_json.services.get('nginx', false) }}"
+    sensor:
+      # one per page: "OK", the HTTP error, or "no answer"; details as attributes
+      - name: Webserver page Overview
+        unique_id: webserver_page_overview
+        value_template: >-
+          {% set p = value_json.overview %}
+          {{ 'OK' if p.ok else (p.status or 'no answer') }}
+        json_attributes_path: "$.overview"
+        json_attributes: [ok, status, ms, path]
+      - name: Webserver page Skadis
+        unique_id: webserver_page_skadis
+        value_template: >-
+          {% set p = value_json.sites.get('skadis') %}
+          {{ 'missing' if not p else 'OK' if p.ok else (p.status or 'no answer') }}
+        json_attributes_path: "$.sites.skadis"
+        json_attributes: [ok, status, ms, path, title, size, files, changed]
+      - name: Webserver problems
+        unique_id: webserver_problems
+        value_template: "{{ value_json.problems | count }}"
+        json_attributes: [problems]
+      - name: Webserver sites OK
+        unique_id: webserver_sites_ok
+        value_template: "{{ value_json.sites_ok }}/{{ value_json.sites_total }}"
+      - name: Webserver memory used
+        unique_id: webserver_memory_used
+        unit_of_measurement: "%"
+        state_class: measurement
+        value_template: "{{ value_json.memory_used_percent }}"
+      - name: Webserver disk used
+        unique_id: webserver_disk_used
+        unit_of_measurement: "%"
+        state_class: measurement
+        value_template: "{{ value_json.disk_used_percent }}"
+      - name: Webserver load
+        unique_id: webserver_load
+        state_class: measurement
+        value_template: "{{ value_json.load_5m }}"
+      - name: Webserver booted
+        unique_id: webserver_booted
+        device_class: timestamp
+        value_template: "{{ value_json.booted }}"
+      - name: Webserver version
+        unique_id: webserver_version
+        value_template: "{{ value_json.version }}"
+```
+
+Copy the `Webserver page Skadis` sensor for every site (its folder name in place of `skadis`).
+A site whose folder is removed shows `missing`.
+
+If the server cannot be reached at all, these entities become *unavailable* (not "problem"), so
+an alert should trigger on both: `binary_sensor.webserver_problem` turning `on` or `unavailable`.
 
 ## Security
 

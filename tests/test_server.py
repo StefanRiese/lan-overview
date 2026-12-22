@@ -188,6 +188,19 @@ class TestStatus(unittest.TestCase):
         if os.path.exists("/proc/stat"):
             self.assertLess(abs(out[0]["since"] - time.time()), 3600 * 24 * 365)
 
+    def test_health_without_web_server(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        os.makedirs(os.path.join(root, "site"))
+        with open(os.path.join(root, "site", "index.html"), "w") as f:
+            f.write("<title>Site</title>")
+        d = status.health(root, {}, f"http://127.0.0.1:{closed_port()}", [])
+        self.assertFalse(d["ok"])
+        self.assertFalse(d["web_server_ok"])
+        self.assertEqual((d["sites_total"], d["sites_ok"]), (1, 0))
+        self.assertIsNone(d["sites"]["site"]["status"])
+        self.assertIn("site site: no answer", d["problems"])
+
     def test_ports_on_this_machine(self):
         for p in status.ports():
             self.assertIn(p["open"], ("all", "local", "some"))
@@ -239,6 +252,21 @@ class TestServer(unittest.TestCase):
         self.assertGreater(sites["alpha"]["size"], 0)
         self.assertIsInstance(d["services"], list)
         self.assertIsInstance(d["ports"], list)
+
+    def test_health(self):
+        st, d = self.srv.call("GET", "/api/health")
+        self.assertEqual(st, 200)
+        self.assertTrue(d["web_server_ok"])
+        self.assertEqual((d["overview"]["ok"], d["overview"]["status"]), (True, 200))
+        self.assertEqual(d["sites"]["alpha"]["path"], "/alpha/")
+        self.assertEqual(sorted(d["sites"]), ["alpha", "beta"])  # empty/ has no index.html: no site
+        self.assertEqual((d["sites_total"], d["sites_ok"]), (2, 2))
+        self.assertEqual((d["sites"]["alpha"]["status"], d["sites"]["beta"]["title"]), (200, "Beta renamed"))
+        self.assertRegex(d["sites"]["alpha"]["changed"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$")
+        self.assertEqual(d["version"], __version__)
+        if d["services"]:  # the default watch list; nginx is not running for the tests
+            self.assertIn("service nginx: not running", d["problems"])
+        self.assertEqual(d["ok"], not d["problems"])
 
     def test_starting_config(self):
         d = self.data()

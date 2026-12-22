@@ -21,6 +21,7 @@ from urllib.parse import unquote, urlsplit
 from . import __version__
 from .pages import SITE_NAME, scan_sites
 from .status import collect as collect_status
+from .status import health
 from .store import Invalid, Store, clean_config, clean_link, clean_order, clean_settings, clean_site
 
 MAX_BODY = 256 * 1024
@@ -152,6 +153,11 @@ class Handler(BaseHTTPRequestHandler):
             })
         if path == "/api/status":
             return self.reply(200, collect_status(cfg.sites, self.store.read()["sites"], self.server.server_address[1]))
+        if path == "/api/health":
+            port = self.server.server_address[1]
+            web = cfg.web_url or (f"http://127.0.0.1:{port}" if cfg.serve_sites else "http://127.0.0.1")
+            watch = [w.strip().removesuffix(".service") for w in cfg.watch.split(",") if w.strip()]
+            return self.reply(200, health(cfg.sites, self.store.read()["sites"], web, watch, port))
         if path == "/api/config":
             return self.reply(200, self.store.export(),
                               [("Content-Disposition", 'attachment; filename="lan-overview-config.json"')])
@@ -247,6 +253,10 @@ def main(argv=None):
     p.add_argument("--listen", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8081)
     p.add_argument("--sites", default="/var/www/sites", help="folder with one folder per site")
+    p.add_argument("--web-url", default="",
+                   help="where /api/health asks the web server for the pages (default: http://127.0.0.1)")
+    p.add_argument("--watch", default="nginx",
+                   help="services that must run, comma-separated, for /api/health (default: %(default)s)")
     p.add_argument("--static", default=default_static(), help=argparse.SUPPRESS)
     p.add_argument("--serve-sites", action="store_true", help="also serve the sites (development)")
     p.add_argument("--ready-file", help=argparse.SUPPRESS)

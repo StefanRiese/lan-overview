@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-22
+
+### Added
+- `GET /api/health`: a flat summary for monitoring (Home Assistant's RESTful integration and the
+  like). The server asks the web server for the overview and every site itself, and reports one
+  overall state (`ok` and a list of `problems`), a status for each page (the overview and every
+  site: answers or not, HTTP status, response time, path), the watched services, memory, disk,
+  load, boot time and open ports. README has a ready Home Assistant configuration with a sensor
+  per page.
+- Options `--watch` (services that must run, default `nginx`) and `--web-url` (where the pages
+  are asked for, default `http://127.0.0.1`).
+
 ## [1.2.0] - 2026-12-21
 
 ### Added

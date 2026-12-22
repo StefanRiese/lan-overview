@@ -8,6 +8,10 @@ system without them (development on another OS) the parts are simply empty.
 import os
 import socket
 import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 
 from . import __version__
 from .pages import SITE_NAME, scan_sites
@@ -220,3 +224,84 @@ def ports(own_port=None):
 def collect(sites_dir, overrides, own_port=None):
     return {"time": time.time(), "server": server(sites_dir), "sites": sites(sites_dir, overrides),
             "services": services(), "ports": ports(own_port)}
+
+
+# ---------------------------------------------------------------- health (for Home Assistant and the like)
+NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # the web server is local
+
+
+def check_page(url, timeout=5):
+    """Ask the web server for a page: (HTTP status or None, milliseconds)."""
+    t0 = time.monotonic()
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": f"lan-overview/{__version__} health"})
+    try:
+        with NO_PROXY.open(req, timeout=timeout) as r:
+            status = r.status
+    except urllib.error.HTTPError as e:
+        status = e.code
+    except (OSError, ValueError):
+        status = None
+    return status, round((time.monotonic() - t0) * 1000)
+
+
+def iso(t):
+    return datetime.fromtimestamp(t).astimezone().isoformat(timespec="seconds") if t else None
+
+
+def health(sites_dir, overrides, web_url, watch, own_port=None):
+    """A flat summary that a home automation polls: one request, simple values, one overall state."""
+    now = time.time()
+    srv = server(sites_dir)
+    folders = [s for s in sites(sites_dir, overrides) if s["index"]]  # a folder without index.html is no site
+    running = {s["name"]: s for s in services()}
+    base = web_url.rstrip("/")
+    paths = ["/"] + [f"/{s['name']}/" for s in folders]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        checks = dict(zip(paths, pool.map(lambda p: check_page(base + p), paths), strict=True))
+
+    problems = []
+    web_ok = checks["/"][0] is not None and checks["/"][0] < 400
+    if not web_ok:
+        problems.append(f"overview: {checks['/'][0] or 'no answer'} from {base}/")
+    out_sites = {}
+    for s in folders:
+        status, ms = checks[f"/{s['name']}/"]
+        ok = status is not None and status < 400
+        if not ok:
+            problems.append(f"site {s['name']}: {status or 'no answer'}")
+        out_sites[s["name"]] = {"ok": ok, "status": status, "ms": ms, "path": f"/{s['name']}/",
+                                "title": s["title"], "size": s["size"],
+                                "files": s["files"], "changed": iso(s["changed"]), "hidden": s["hidden"]}
+    out_services = {}
+    for name in watch:
+        if running:  # empty: the services cannot be read here, so do not report them as stopped
+            out_services[name] = name in running
+            if name not in running:
+                problems.append(f"service {name}: not running")
+    disk = next((d for d in srv["disks"] if d["path"] == "/"), srv["disks"][0] if srv["disks"] else None)
+    mem = srv["memory"]
+    pct = lambda used, total: round(used * 100 / total, 1) if total else None  # noqa: E731
+    return {
+        "ok": not problems,
+        "problems": problems,
+        "host": srv["host"],
+        "version": srv["version"],
+        "time": iso(now),
+        "booted": iso(now - srv["uptime"]) if srv["uptime"] is not None else None,
+        "uptime": round(srv["uptime"]) if srv["uptime"] is not None else None,
+        "load_1m": srv["load"][0] if srv["load"] else None,
+        "load_5m": srv["load"][1] if srv["load"] else None,
+        "load_15m": srv["load"][2] if srv["load"] else None,
+        "memory_used_percent": pct(mem["total"] - mem["available"], mem["total"]) if mem else None,
+        "disk_used_percent": pct(disk["used"], disk["total"]) if disk else None,
+        "disk_free": disk["total"] - disk["used"] if disk else None,
+        "web_server_ok": web_ok,
+        "overview_ms": checks["/"][1],
+        "overview": {"ok": web_ok, "status": checks["/"][0], "ms": checks["/"][1], "path": "/"},
+        "sites_total": len(folders),
+        "sites_ok": sum(1 for s in out_sites.values() if s["ok"]),
+        "sites": out_sites,
+        "services_running": len(running),
+        "services": out_services,
+        "ports": [p["port"] for p in ports(own_port) if p["open"] != "local"],
+    }
