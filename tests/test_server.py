@@ -119,6 +119,9 @@ class TestPages(unittest.TestCase):
         head = pages.parse_head('<link rel="icon" href="a.ico"><link rel="icon" sizes="96x96" href="b.png">'
                                 '<link rel="mask-icon" href="m.svg"><link rel="apple-touch-icon" href="t.png">')
         self.assertEqual(head.best_icon(), "t.png")
+        head = pages.parse_head('<link rel="apple-touch-icon" sizes="180x180" href="t.png">'
+                                '<link rel="icon" type="image/svg+xml" href="i.svg">')
+        self.assertEqual(head.best_icon(), "i.svg")
 
 
 class TestChecks(unittest.TestCase):

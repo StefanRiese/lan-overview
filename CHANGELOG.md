@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-30
+
+### Changed
+- Automatic icons: a page's SVG icon is preferred over its `apple-touch-icon`, which fills the
+  whole square and looked bigger than the others. Links that are already saved keep their icon until
+  they are saved again.
+
 ## [1.5.0] - 2026-12-22
 
 ### Added

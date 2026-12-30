@@ -10,7 +10,7 @@ HTTP_URL = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
 
 
 def icon_score(attrs):
-    """How good a <link> tag is as an icon (0: not an icon). Bigger and vector icons win."""
+    """How good a <link> tag is as an icon (0: not an icon). Vector icons win, then bigger ones."""
     rel = attrs.get("rel", "").lower().split()
     href = attrs.get("href", "").strip()
     if not href or "mask-icon" in rel or not any("icon" in r for r in rel):
@@ -19,7 +19,7 @@ def icon_score(attrs):
     if "apple-touch-icon" in rel or "apple-touch-icon-precomposed" in rel:
         return 300 + min(size, 256)
     if "svg" in attrs.get("type", "") or href.lower().split("?")[0].endswith(".svg"):
-        return 280
+        return 600  # above apple-touch-icon (at most 556), which has no margin or round corners
     return min(size, 256) or 32
 
 
