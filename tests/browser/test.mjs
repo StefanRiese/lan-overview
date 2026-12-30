@@ -158,7 +158,7 @@ try {
   assert.equal(await bg(), "rgb(245, 244, 241)", "automatic follows the light device");
 
   step = "sites on the server: add, update and remove on the settings page";
-  await p.goto(URL + "_overview/settings.html");
+  await p.goto(URL + "_overview/settings.html#sites");
   await p.locator("#pages tbody tr").first().waitFor();
   await p.click("#add-site");
   await p.fill("#upload-form input[name=name]", "Gamma Site");
@@ -180,7 +180,7 @@ try {
   await p.goto(URL);
   await waitText("#sites h3", "Gamma");
   assert.equal(await p.locator('#sites button[title^="New version"]').count(), 0, "no upload buttons on the overview");
-  await p.goto(URL + "_overview/settings.html");
+  await p.goto(URL + "_overview/settings.html#sites");
   await p.locator('button[aria-label="Remove /gamma-site/"]').click();
   await p.click("#upload-go");
   await waitText("#toast", "removed");
@@ -193,7 +193,22 @@ try {
   await p.setViewportSize({ width: 1100, height: 900 });
   await p.click('#footer a:text-is("Settings & status")');
   await p.waitForURL(/\/_overview\/settings\.html$/);
+  const shown = () => p.locator("section:visible").evaluateAll((l) => l.map((x) => x.id));
+  assert.deepEqual(await shown(), ["page"], "the first tab without a section in the address");
+  await p.click("#tab-sites");
   await p.locator("#pages tbody tr").first().waitFor();
+  assert.deepEqual(await shown(), ["sites"], "one section at a time");
+  assert.equal(await p.locator("#tab-sites").getAttribute("aria-selected"), "true");
+  await p.keyboard.press("ArrowRight");
+  await p.locator("#server").waitFor();
+  assert.deepEqual(await shown(), ["server"], "arrow keys change the tab");
+  assert.ok(await p.locator("#tab-server").evaluate((x) => x === document.activeElement), "focus moves along");
+  await p.goBack();
+  await p.locator("#sites").waitFor();
+  assert.deepEqual(await shown(), ["sites"], "back returns to the tab before");
+  await p.reload();
+  await p.locator("#pages tbody tr").first().waitFor();
+  assert.deepEqual(await shown(), ["sites"], "the tab is kept after a reload");
   assert.deepEqual(await p.locator("#pages tbody tr td:nth-child(2)").allTextContents(), ["/", "/alpha/", "/beta/", "/empty/"]);
   await p.locator("#pages .pill:not(:text('checking…'))").nth(3).waitFor();
   const answers = await p.locator("#pages tbody tr td:nth-child(3)").allTextContents();
@@ -203,6 +218,8 @@ try {
   await p.screenshot({ path: join(tmp, "..", "lan-overview-status.png"), fullPage: true });
   await p.goto(URL + "_overview/status.html");
   await p.waitForURL(/\/_overview\/settings\.html#server$/);
+  await p.locator("#facts .fact").first().waitFor();
+  assert.deepEqual(await shown(), ["server"]);
   await p.goto(URL);
   await waitText("#title", "Restored");
 

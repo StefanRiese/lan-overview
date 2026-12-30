@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-30
+
+### Changed
+- Settings & status: tabs (Page, Sites, Server, Services, Ports, Backup) instead of one long page.
+  Each tab has its own address (`settings.html#sites`, …), so the old links to a section still work.
+
 ## [1.5.1] - 2026-12-30
 
 ### Changed

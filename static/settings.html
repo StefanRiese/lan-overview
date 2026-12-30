@@ -24,12 +24,17 @@
     <button type="button" id="refresh">Refresh</button>
   </div>
 </header>
-<nav class="jump" aria-label="Sections">
-  <a href="#page">Page</a> <a href="#sites">Sites</a> <a href="#server">Server</a>
-  <a href="#services">Services</a> <a href="#ports">Ports</a> <a href="#backup">Backup</a>
+<!-- one section at a time; the address (#sites, …) says which, so tabs can be linked and bookmarked -->
+<nav class="tabs" role="tablist" aria-label="Settings and status">
+  <a role="tab" id="tab-page" href="#page" aria-controls="page" aria-selected="true">Page</a>
+  <a role="tab" id="tab-sites" href="#sites" aria-controls="sites" aria-selected="false" tabindex="-1">Sites</a>
+  <a role="tab" id="tab-server" href="#server" aria-controls="server" aria-selected="false" tabindex="-1">Server</a>
+  <a role="tab" id="tab-services" href="#services" aria-controls="services" aria-selected="false" tabindex="-1">Services</a>
+  <a role="tab" id="tab-ports" href="#ports" aria-controls="ports" aria-selected="false" tabindex="-1">Ports</a>
+  <a role="tab" id="tab-backup" href="#backup" aria-controls="backup" aria-selected="false" tabindex="-1">Backup</a>
 </nav>
 
-<section id="page">
+<section id="page" role="tabpanel" aria-labelledby="tab-page">
   <h2>Page</h2>
   <form id="settings-form" class="panel">
     <div class="cols">
@@ -54,7 +59,7 @@
   </form>
 </section>
 
-<section id="sites">
+<section id="sites" role="tabpanel" aria-labelledby="tab-sites" hidden>
   <h2>Sites on this server <button type="button" class="add" id="add-site" hidden>+ Add site</button></h2>
   <div class="tablewrap"><table id="pages">
     <thead><tr><th>Page</th><th>Address</th><th>Answers</th><th class="num">Size</th><th class="num">Files</th><th>Last change</th><th class="actions"><span class="sr">Actions</span></th></tr></thead>
@@ -64,12 +69,12 @@
   <p class="note" id="uploads-note"></p>
 </section>
 
-<section id="server">
+<section id="server" role="tabpanel" aria-labelledby="tab-server" hidden>
   <h2>Server</h2>
   <div class="facts" id="facts"></div>
 </section>
 
-<section id="services">
+<section id="services" role="tabpanel" aria-labelledby="tab-services" hidden>
   <h2>Running services</h2>
   <div class="tablewrap"><table id="services-table">
     <thead><tr><th>Service</th><th>Description</th><th>Running for</th><th class="num">Memory</th><th class="num">Processes</th></tr></thead>
@@ -78,7 +83,7 @@
   <p class="empty" id="no-services" hidden>The services cannot be read on this system.</p>
 </section>
 
-<section id="ports">
+<section id="ports" role="tabpanel" aria-labelledby="tab-ports" hidden>
   <h2>Open ports (TCP)</h2>
   <div class="tablewrap"><table id="ports-table">
     <thead><tr><th class="num">Port</th><th>Usually</th><th>Reachable from</th></tr></thead>
@@ -87,7 +92,7 @@
   <p class="empty" id="no-ports" hidden>The ports cannot be read on this system.</p>
 </section>
 
-<section id="backup">
+<section id="backup" role="tabpanel" aria-labelledby="tab-backup" hidden>
   <h2>Backup</h2>
   <div class="panel">
     <p class="note">All settings, site changes and links as one file. Loading a file replaces everything. The sites' files are not in it.</p>

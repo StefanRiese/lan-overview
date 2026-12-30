@@ -87,6 +87,40 @@ async function api(method, path, body) {
 let data = null;    // /api/data: settings, sites as the overview shows them, uploads
 let status = null;  // /api/status
 
+// ---------------------------------------------------------------- tabs
+const tabs = [...document.querySelectorAll(".tabs [role=tab]")];
+function showTab() {
+  const current = tabs.find((t) => t.hash === location.hash) || tabs[0];
+  for (const t of tabs) {
+    t.setAttribute("aria-selected", String(t === current));
+    t.tabIndex = t === current ? 0 : -1;
+    $(t.getAttribute("aria-controls")).hidden = t !== current;
+  }
+  current.scrollIntoView({ block: "nearest", inline: "nearest" });  // the tab row scrolls on phones
+}
+window.addEventListener("hashchange", showTab);  // back, forward, typed addresses
+function openTab(tab) {
+  // not by following the link: the browser would take the focus away from the tab
+  if (tab.hash !== location.hash) history.pushState(null, "", tab.hash);
+  showTab();
+  tab.focus();
+}
+document.querySelector(".tabs").addEventListener("click", (e) => {
+  const tab = e.target.closest("[role=tab]");
+  if (!tab || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;  // e.g. open in a new browser tab
+  e.preventDefault();
+  openTab(tab);
+});
+document.querySelector(".tabs").addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  const i = tabs.indexOf(e.target), last = tabs.length - 1;
+  const to = { ArrowRight: i === last ? 0 : i + 1, ArrowLeft: i === 0 ? last : i - 1, Home: 0, End: last }[e.key];
+  if (i < 0 || to === undefined) return;
+  e.preventDefault();
+  openTab(tabs[to]);
+});
+showTab();
+
 // ---------------------------------------------------------------- page settings
 const setForm = $("settings-form"), fs = setForm.elements;
 for (const sec of SECTIONS) {

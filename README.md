@@ -19,14 +19,14 @@ passes the overview, its files and its API on to lan-overview. lan-overview adds
 - **My links:** links anyone in the LAN adds.
 
 **Settings & status** (`/_overview/settings.html`, the overview's gear) holds everything about
-the server on one page:
+the server, in tabs that can be linked directly (`settings.html#sites`, …):
 
 - **Page:** title and subtitle, the theme (automatic, light or dark), the names of the sections
   and whether each is shown.
-- **Sites on this server:** every site folder with its size, files and last change, and whether it
+- **Sites:** every site folder with its size, files and last change, and whether it
   answers; add a site, upload a new version or remove one (with the upload password, see
   [From the settings page](#from-the-settings-page)).
-- **Server, running services, open ports:** system, uptime, load, memory and disks, the running
+- **Server, Services, Ports:** system, uptime, load, memory and disks, the running
   systemd services and the open TCP ports, updated every 30 seconds.
 - **Backup:** all settings and links as one file to download, or to load.
 
@@ -104,8 +104,8 @@ lan-overview set-upload-password --off    # uploads off again
 ```
 
 This stores a salted hash in `/etc/lan-overview/upload-password` and hands the site folder to the
-service's user, which needs to write there. Then, under **Sites on this server** on the settings
-page: **+ Add site**, and **⇪ Update** (new version) or **×** (remove) on a site's row. Upload the built site as a
+service's user, which needs to write there. Then, on the settings page's
+**Sites** tab: **+ Add site**, and **⇪ Update** (new version) or **×** (remove) on a site's row. Upload the built site as a
 zip: `index.html` at the top, or one folder with `index.html` in it (as when you zip `dist/`).
 The page remembers the password until the tab is closed. Uploads go through the same checks and
 the same swap as `deploy`; they are limited to 300 MB (`--max-upload`).
